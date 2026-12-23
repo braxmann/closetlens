@@ -26,3 +26,9 @@ def test_dress_is_suggested_in_summer_but_not_in_winter():
 def test_only_dresses_and_empty_wardrobe():
     assert len(suggestions(wardrobe("dress", "dress"), "summer")) == 2
     assert suggestions([], "summer") == []
+
+
+def test_no_sweater_in_summer_unless_it_is_the_only_top():
+    outfits = suggestions(wardrobe("sweater", "shirt", "pants"), "summer")
+    assert [[g.category for g in parts] for parts in outfits] == [["shirt", "pants"]]
+    assert len(suggestions(wardrobe("sweater", "pants"), "summer")) == 1

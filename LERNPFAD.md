@@ -397,6 +397,7 @@ mit Messanleitung im Repo liegt.
 als Mesh exportieren und ansehen. Dann dasselbe auf `f_smpl_average_A40` mit `smpl_body=True`: Das ist die Vorstufe für
 meinen eigenen SMPL-Körper in M12. Zeit und VRAM pro Simulation messen (wie in M7).
 **Fertig, wenn:** ein drapiertes T-Shirt als 3D-Datei vorliegt (Standard- und SMPL-Körper) und Simulationszeit + VRAM notiert sind.
+**Teilweise umgesetzt (23. Dez 2026).** Beide Drapes liegen vor, gerechnet auf der Mac-CPU in je rund 4,5 Minuten. Offen sind Zeit und VRAM auf dem PC. [Review](docs/meilenstein-reviews.md)
 
 ### M12 – Mein Körper (2–3 Sessions, Mac)
 **Neu:** parametrische Körpermodelle (Form, Pose), Optimierung mit Gradienten über einem 3D-Modell, Messen am Mesh,

@@ -31,7 +31,11 @@ button.addEventListener("click", async () => {
     const cache = new Map();
     function load(url) {
       if (!cache.has(url)) {
-        const model = loader.loadAsync(url).then(model => model.scene);
+        const model = loader.loadAsync(url).then(({scene}) => {
+          // Meshes without a material count as metal in glTF, which is black without surroundings to reflect.
+          scene.traverse(object => { if (object.material) object.material.metalness = 0; });
+          return scene;
+        });
         cache.set(url, model);
         // Forget a failed download, so choosing the garment again starts a new request.
         model.catch(() => cache.delete(url));

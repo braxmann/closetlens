@@ -57,6 +57,34 @@ def process_garment(session, storage, garment, remover, recognizer, embedder) ->
         session.commit()
 
 
+def embed_missing(session, embedder) -> int:
+    """Embed finished cutouts that have no vector from this model yet, and return how many were added.
+
+    Such garments come from before M5 or from an earlier embedding model. Search never finds them otherwise.
+    """
+    rows = session.exec(
+        select(Garment.id, Garment.cutout_path)
+        .where(Garment.cutout_path.is_not(None), Garment.embedding_model.is_distinct_from(embedder.name))
+        .order_by(Garment.id)
+    ).all()
+    added = 0
+    for garment_id, cutout_path in rows:
+        try:
+            with Image.open(cutout_path) as cutout:
+                embedding = embedder.embed_images([cutout])[0]
+        except Exception:
+            # One unreadable file must not keep the others out of the search.
+            logger.exception("Embedding failed for garment %s", garment_id)
+            continue
+        # Only these two columns: a manual edit may be saved at the same time.
+        session.execute(update(Garment).where(Garment.id == garment_id).values(
+            embedding=embedding.astype(np.float32).tobytes(), embedding_model=embedder.name,
+        ))
+        session.commit()
+        added += 1
+    return added
+
+
 def correct_garment(session, garment, correction) -> Garment:
     session.execute(update(Garment).where(Garment.id == garment.id).values(
         **correction.model_dump(), status=GarmentStatus.DONE,

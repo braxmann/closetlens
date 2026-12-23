@@ -10,7 +10,7 @@ from threading import Event
 from wardrobe.jobs.worker import next_pending, run_worker
 from wardrobe.models.attributes import GarmentAttributes
 from wardrobe.services.garments import (
-    correct_garment, create_garment, process_garment, search_garments, similar_garments,
+    correct_garment, create_garment, embed_missing, process_garment, search_garments, similar_garments,
 )
 from wardrobe.storage.database import Garment, GarmentStatus, create_db
 from wardrobe.storage.files import FileStorage
@@ -223,3 +223,19 @@ def test_worker_tries_a_broken_edited_garment_only_once(session, storage, monkey
     assert len(attempts) == 1
     assert garment.status == GarmentStatus.DONE
     assert garment.category == "dress"
+
+
+def test_embed_missing_fills_old_garments_and_skips_broken_files(session, storage):
+    cutout = str(storage.save_cutout(Image.new("RGBA", (4, 4), "red")))
+    old = Garment(photo_path="x", cutout_path=cutout, category="shirt", status=GarmentStatus.DONE)
+    other_model = Garment(photo_path="x", cutout_path=cutout, status=GarmentStatus.DONE, embedding=b"", embedding_model="old")
+    broken = Garment(photo_path="x", cutout_path="missing.png", status=GarmentStatus.DONE)
+    waiting = Garment(photo_path="x")
+    session.add_all([broken, old, other_model, waiting])
+    session.commit()
+
+    assert embed_missing(session, FakeEmbedder()) == 2
+    assert old.category == "shirt"
+    assert {g.id for g in search_garments(session, FakeEmbedder(), "anything")} == {old.id, other_model.id}
+    assert broken.embedding is None and waiting.embedding is None
+    assert embed_missing(session, FakeEmbedder()) == 0

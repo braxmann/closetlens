@@ -26,6 +26,9 @@ def current_season(today: date) -> Season:
 
 def suggestions(garments: list[Garment], season: Season) -> list[tuple[Garment, ...]]:
     tops = [g for g in garments if g.category in TOPS]
+    if season == "summer":
+        # Too warm, like jackets below, unless the wardrobe has nothing else.
+        tops = [g for g in tops if g.category != "sweater"] or tops
     bottoms = [g for g in garments if g.category in BOTTOMS]
     dresses = [(g,) for g in garments if g.category == "dress"]
     shoes = [g for g in garments if g.category == "shoes"]

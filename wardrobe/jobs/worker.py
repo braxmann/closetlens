@@ -6,7 +6,7 @@ from sqlmodel import Session, select
 from wardrobe.models.attribute_recognizer import AttributeRecognizer
 from wardrobe.models.background_remover import BackgroundRemover
 from wardrobe.models.embedder import Embedder
-from wardrobe.services.garments import process_garment
+from wardrobe.services.garments import embed_missing, process_garment
 from wardrobe.services.try_on import process_next_try_on
 from wardrobe.storage.database import Garment, GarmentStatus, TryOnJob
 from wardrobe.storage.files import FileStorage
@@ -44,6 +44,8 @@ def run_worker(
     embedder: Embedder,
     stop: Event,
 ) -> None:
+    with Session(engine) as session:
+        embed_missing(session, embedder)
     prefer_try_on = True
     # An edited garment stays DONE when its image fails. Try it once per server start, not in an endless loop.
     failed: set[int] = set()
