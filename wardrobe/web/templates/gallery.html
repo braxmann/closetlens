@@ -13,7 +13,7 @@
   <!-- Text search over the image embeddings; asks the server half a second after the last key press.
        German works too: in a test, "rotes kariertes Hemd" found the same garments as "red checked shirt". -->
   <input id="search" class="search" name="q" type="search" value="{{ q or '' }}"
-         placeholder="Suchen, z. B. rotes Karohemd" aria-label="Suchen">
+         placeholder="{{ 'Suchen, z. B. rotes Karohemd' if model_search else 'Art, Farbe oder Marke suchen' }}" aria-label="Suchen">
 
   <!-- Radio buttons instead of a dropdown: all choices are visible and one tap is enough.
        Only one radio button with the same name can be selected, and the form sends its value. -->

@@ -81,3 +81,11 @@ def test_garment_with_embedding_is_listed_without_the_bytes(client):
     assert response.status_code == 200
     assert "embedding" not in response.json()[0]
     assert response.json()[0]["embedding_model"] == "fake-embedder"
+
+
+def test_model_free_startup(tmp_path, monkeypatch):
+    from wardrobe.api import main
+    monkeypatch.setenv("CLOSETLENS_MODELS", "0")
+    monkeypatch.setattr(main, "get_engine", lambda: create_db(tmp_path / "test.db"))
+    with TestClient(app):
+        assert app.state.embedder is None

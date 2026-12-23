@@ -138,3 +138,51 @@ def test_search_garments_finds_the_matching_image(session):
 
 def test_search_without_any_embeddings_is_empty(session):
     assert search_garments(session, FakeEmbedder(), "anything") == []
+
+
+def test_worker_failure_after_manual_edit_keeps_done(session, storage):
+    garment = create_garment(session, storage, photo_bytes())
+
+    class EditThenFail:
+        def recognize_attributes(self, image):
+            with Session(session.get_bind()) as editor:
+                correction = GarmentAttributes(category="dress", main_color="red", pattern="dotted")
+                correct_garment(editor, editor.get(Garment, garment.id), correction)
+            raise RuntimeError("model failed after correction")
+
+    process_garment(session, storage, garment, FakeBackgroundRemover(), EditThenFail(), FakeEmbedder())
+    assert garment.status == GarmentStatus.DONE
+    assert garment.category == "dress"
+
+
+def test_job_selected_before_manual_edit_cannot_overwrite_it(session, storage):
+    garment = create_garment(session, storage, photo_bytes())
+    with Session(session.get_bind()) as editor:
+        correction = GarmentAttributes(category="dress", main_color="red", pattern="dotted")
+        correct_garment(editor, editor.get(Garment, garment.id), correction)
+
+    process_garment(session, storage, garment, FakeBackgroundRemover(), FakeRecognizer(), FakeEmbedder())
+    assert garment.category == "dress"
+    assert garment.status == GarmentStatus.DONE
+
+
+def test_try_on_queue_finishes_with_stub_renderer(session, storage, monkeypatch):
+    from wardrobe.services import try_on
+    from wardrobe.storage.database import TryOnJob
+    garment = create_garment(session, storage, photo_bytes())
+    cutout = storage.save_cutout(Image.new("RGBA", (4, 4), "red"))
+    garment.cutout_path = str(cutout)
+    garment.category = "shirt"
+    session.commit()
+    job = try_on.queue_try_on(session, storage, [garment], BytesIO(photo_bytes()))
+    calls = []
+
+    def stub_render(command, check):
+        calls.append(command)
+        folder = Path(command[-2])
+        Image.new("RGB", (4, 4)).save(folder / "result.png")
+    monkeypatch.setattr(try_on.subprocess, "run", stub_render)
+    assert try_on.process_next_try_on(session, storage)
+    assert session.get(TryOnJob, job.id).status == GarmentStatus.DONE
+    assert not try_on.process_next_try_on(session, storage)
+    assert len(calls) == 1

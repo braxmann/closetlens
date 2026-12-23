@@ -3,7 +3,7 @@
 Ein digitaler Kleiderschrank: Kleidung fotografieren, automatisch freistellen und beschreiben lassen,
 durchsuchen, Outfits vorschlagen – und langfristig Outfits an einem 3D-Avatar anprobieren.
 
-> Status: **M7 – Verkleinern** fast fertig (Distillation und int8 gemessen, Marqo-int8 fehlt noch), als Nächstes M8 (siehe [LERNPFAD.md](LERNPFAD.md))
+> **Stand 18. Dezember 2026** · M8 ist in der App nutzbar. M7 enthält die dynamische Marqo-int8-Messung. Für M9–M16 sind die geprüften Ergebnisse und offenen Abnahmen je Meilenstein dokumentiert. [Meilenstein-Reviews](docs/meilenstein-reviews.md) · [Lernpfad](LERNPFAD.md)
 
 ## Architektur
 
@@ -49,6 +49,8 @@ py -3.12 -m venv .venv
 Außerdem: [Ollama](https://ollama.com) mit einem Vision-Modell, z. B. `ollama pull qwen2.5vl:3b`.
 
 ## Starten
+
+Auf dem Mac startet die App mit Galerie, Attributsuche, Outfits und Trageprotokoll. Uploads warten in der Datenbank. Der Modell-Worker ist dort standardmäßig aus. `CLOSETLENS_MODELS=0` schaltet ihn auch auf anderen Systemen aus. Der Windows-Server verwendet standardmäßig den Worker.
 
 ```bash
 .venv/bin/uvicorn wardrobe.api.main:app --host 0.0.0.0 --port 8001
@@ -200,6 +202,7 @@ Wie viel Genauigkeit kostet ein kleineres, schnelleres Modell? Drei Wege, alle a
 | Lehrer: Marqo + Probe | PyTorch fp32 | 372 MB | 46 ms | 18 ms | 0,980 | 0,835 | 0,910 |
 | | fp16 | 186 MB | 189 ms | 17 ms | 0,980 | 0,835 | 0,910 |
 | | ONNX fp32 | 373 MB | 87 ms | – | 0,980 | 0,835 | 0,910 |
+| | ONNX int8 dynamisch | 95,4 MB | – | – | 0,977 | 0,826 | 0,920 |
 | Schüler mit Lehrer | ONNX fp32 | 17 MB | 5,0 ms | 6,0 ms | 0,954 | 0,814 | 0,890 |
 | | ONNX int8 statisch | 4,7 MB | **2,2 ms** | – | 0,928 | 0,796 | 0,810 |
 | Schüler ohne Lehrer | ONNX fp32 | 17 MB | 4,7 ms | 5,8 ms | 0,928 | 0,805 | 0,880 |
@@ -229,7 +232,7 @@ braucht das feingetunte Marqo 11 ms (fp32) bzw. 13 ms (fp16), mit identischer Ge
   Der Lehrer hat die Trainingsbilder selbst gesehen und ist dort etwas zu selbstsicher.
 
 **Einschränkungen**
-- int8 für Marqo ist noch nicht gemessen (zu speicherhungrig für den Mac, läuft auf dem PC).
+- Marqo mit statischem int8 und der vollständige Vergleich mit dem feingetunten Modell stehen auf dem PC aus. Beim dynamischen Lauf liefen weitere Prozesse. Seine CPU-Zeit ist deshalb in der Vergleichstabelle ausgelassen.
 - Die Schüler kennen nur category, main_color und formality. Pattern, Material, Textsuche und ähnliche Teile brauchen
   weiterhin Marqo.
 

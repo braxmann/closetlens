@@ -33,6 +33,8 @@ Vor jeder größeren Stufe recherchieren wir kurz den aktuellen Stand, den VRAM-
 
 ---
 
+Die [Reviews vom 18. Dezember](docs/meilenstein-reviews.md) enthalten den aktuellen Implementierungsstand und die Abnahmen für M7–M16.
+
 ## Übersicht
 
 | Stufe | Meilenstein | Ergebnis |
@@ -44,8 +46,8 @@ Vor jeder größeren Stufe recherchieren wir kurz den aktuellen Stand, den VRAM-
 | | **M5** Embeddings | Ähnliche Teile, Textsuche, Zero-Shot |
 | | **M6** Eigener Klassifikator | Eigenes Modell vs. VLM auf demselben Testset |
 | | **M7** Verkleinern | Genauigkeit vs. Größe vs. Latenz |
-| | **M8** Outfits + Auswertungen | *zurückgestellt (Nov 2026)* |
-| 3 2D-Anprobe | **M9** Try-on auf meinem Foto | *zurückgestellt (Nov 2026)* |
+| | **M8** Outfits + Auswertungen | Drei Outfitvorschläge und Trageprotokoll |
+| 3 2D-Anprobe | **M9** Try-on auf meinem Foto | Outfitformular und Warteschlange vorhanden, Bildabnahme offen |
 | 4 3D-Anprobe | **M10** Schnittmuster aus Maßen | T-Shirt-Schnittmuster aus meinen Maßen (Mac) |
 | | **M11** Drapieren | das T-Shirt in 3D simuliert (PC) |
 | | **M12** Mein Körper | SMPL-X und Anny an meine Maßband-Werte angepasst und verglichen, T-Shirt darauf |
@@ -53,6 +55,17 @@ Vor jeder größeren Stufe recherchieren wir kurz den aktuellen Stand, den VRAM-
 | | **M14** Mein Körper 1:1 | Gaussian-Avatar, der aussieht wie ich und meine Maße hat, Outfit darauf |
 | | **M15** Mehrlagig + Bewegung *(optional)* | Jacke über Shirt ohne Durchdringung |
 | | **M16** Foto → Schnittmuster *(optional)* | eigenes Modell sagt Schnittmuster-Parameter aus einem Foto vorher |
+
+**Nächste Entscheidungen (Dez 2026)**
+
+| Wann | Was braucht meine Entscheidung? |
+|---|---|
+| Jetzt, M10 | Die Werkzeugwahl ist gefallen. Für den persönlichen Vergleich fehlen meine Messwerte. Die drei Fragen zum Paper stehen im [Messblatt](docs/m10-masse.md). |
+| Nach dem PC-Benchmark, M7 | Ob der kleine ONNX-Schüler in die App soll. Dabei zählen Laufzeit und Genauigkeit auf meinem Server. Marqo wird für die Suche weiterhin gebraucht. |
+| Nach dem Körpervergleich, M12 | Welches Körpermodell ich für die Anprobe verwende. Grundlage sind Fehler auf zurückgehaltenen Maßen, Messstreuung und Silhouette. |
+| Vor M13 | Welche 3–5 Kleidungsstücke ich nachbauen will. Ein Wechsel zu GarmentCodeRC kommt bei Bedarf an offenen Jacken oder engeren Hosen infrage. |
+| Vor M14 | Welchen Cloud-Anbieter und welches Budget ich für einen Trainingslauf freigebe. |
+| Nach der ersten 3D-Anprobe | Welche der optionalen Experimente ich nach den offenen Zielhardware-Tests vertiefe. |
 
 Laufend, nach jeder Stufe: README, Architekturdiagramm und Demo-GIF ergänzen.
 Die Auswertung aus M4, M6 und M7 wird der Kern des Portfolios.
@@ -279,15 +292,16 @@ mehr unterstützt), um zu sehen, was `compile()`/`fit()` einem abnehmen.
 - Den vollen Benchmark mit Marqo nicht auf dem Mac laufen lassen: mehrere Marqo-Kopien plus ONNX-Sessions füllen den Speicher.
 
 **Noch offen:**
-1. Am PC: `python -m scripts.benchmark` für Marqo-int8 (dynamisch und statisch) und das feingetunte Marqo,
+Dynamisches int8 für die Marqo-Probe wurde am 18. Dezember am vorhandenen Export gemessen (category 0,977).
+
+1. Am PC: `python -m scripts.benchmark --models marqo-probe marqo-finetuned` für Marqo-int8 (dynamisch und statisch) und das feingetunte Marqo,
    danach `python -m scripts.plot_m7`.
 2. Optional: Schüler als `OnnxAttributeRecognizer` in die App (4,7 MB statt 372 MB), Marqo bliebe für Suche und Pattern.
 
 ### M8 – Outfits und Auswertungen (2 Sessions)
 **Neu:** Recommender-Grundlagen (Regeln + Embedding-Kompatibilität), Cold Start, einfache Statistik.
 **Fertig, wenn:** Die App 3 Outfits vorschlägt (passend zu Saison und Farben) und eine Statistikseite hat („Getragen“-Protokoll, „was ziehe ich nie an“).
-**Zurückgestellt (Nov 2026)** zugunsten der 3D-Anprobe. Kommt danach oder parallel, wenn der Schrank mehr Teile hat
-(mit 5 Teilen und ohne Schuhe ist noch kein Outfit möglich).
+**Abgeschlossen (18. Dez 2026).** Im vorhandenen Schrank entstehen drei Kombinationen aus Ober- und Unterteilen. Schuhe ergänzen die Vorschläge, sobald welche vorliegen. Das Trageprotokoll zählt Kalendertage.
 
 ## Stufe 3 – 2D-Anprobe
 
@@ -296,8 +310,7 @@ mehr unterstützt), um zu sehen, was `compile()`/`fit()` einem abnehmen.
 **Kandidat:** FASHN VTON 1.5 (Apache-2.0, laut Model Card ca. 8 GB VRAM, also an der Grenze). Die GPU-Warteschlange muss
 Ollama entladen, bevor sie die Anprobe startet. Für Fotos von mir ist auch eine Cloud-GPU erlaubt.
 **Fertig, wenn:** Ein in der App gewähltes Outfit ein Bild von mir in diesem Outfit ergibt.
-**Zurückgestellt (Nov 2026).** Der 3D-Weg (Stufe 4) kommt zuerst. Die 2D-Anprobe bleibt als Option, z. B. mit dem
-3D-Rendering als Vorlage (siehe Ausblick).
+**Teilweise umgesetzt (18. Dez 2026).** Formulare, Statusseite und lokaler Worker sind vorhanden. Für die Abnahme fehlt der erfolgreiche Bildlauf auf dem Zielserver.
 
 ## Stufe 4 – 3D-Anprobe mit Schnittmustern
 
@@ -363,15 +376,16 @@ pro Teil und ContourCraft auf 8 GB: unbekannt, wird in M11 bzw. M15 gemessen.
 ### M10 – Schnittmuster aus meinen Maßen (1 Session, Mac)
 **Neu:** parametrische Schnittmuster (Panels, Nähte, Parameter), Design- vs. Körperparameter.
 **Lesen (Pflicht):** GarmentCode (SIGGRAPH Asia 2023), dazu das PDF „Body Measurements GarmentCode“ aus dem Repo.
-**Vorab entscheiden (gemeinsam):** GarmentCode oder **GarmentCodeRC**? GarmentCodeRC ist ein Fork von GarmentCode v2.0
+**Abgewogene Alternative:** GarmentCode oder **GarmentCodeRC**? GarmentCodeRC ist ein Fork von GarmentCode v2.0
 (Stand Aug 2024) mit einem großen Update im Feb 2025: offene Jacken, engere Hosen, hohe Taille. Es ist nicht auf PyPI
 (nur Repo + `PYTHONPATH`) und hat mehr Designparameter. Das Original ist auf PyPI und dokumentiert.
 **Entschieden (1. Dez 2026):** Original-GarmentCode (`pygarment` von PyPI) für M10–M12. Wechsel zu GarmentCodeRC erst in M13,
 falls offene Jacken oder enge Hosen gebraucht werden (Designparameter-Schema unterscheidet sich, Körperdateien sind gleich).
 **Aufgaben:**
-1. pygarment in einer eigenen venv installieren, ein mitgeliefertes T-Shirt-Design erzeugen und die Schnittteile (SVG) anschauen.
+1. **Erledigt (18. Dez 2026).** Original-GarmentCode in separater Umgebung am Mac ausgeführt. Das T-Shirt für `mean_all` ergibt acht Schnittteile und 16 Nahtverbindungen. [Referenzlauf und Messanleitung](docs/m10-masse.md).
+   Der zweite Referenzlauf mit `f_smpl_average_A40` ist ebenfalls exportiert. Die Panelmaße stehen im [Review](docs/meilenstein-reviews.md).
 2. Eine eigene Körpermaß-Datei (YAML) nach dem Vorbild von `f_smpl_average_A40.yaml` anlegen: meine Maßband-Werte eintragen.
-   Für jedes Maß aufschreiben, wie es gemessen wird (PDF aus dem Repo; GarmentMeasurements nur nachlesen).
+   Die Messanleitung liegt vor. Offen sind die eigenen Werte in `data/m10/meine-masse.yaml`.
 3. Dasselbe T-Shirt mit der Standard-Figur und mit meinen Maßen erzeugen und die Schnittteile vergleichen.
 **Fertig, wenn:** ein T-Shirt-Schnittmuster aus meinen Maßen existiert und eine Tabelle Maßband-Wert ↔ GarmentCode-Maß
 mit Messanleitung im Repo liegt.

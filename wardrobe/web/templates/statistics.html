@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Trageprotokoll · Kleiderschrank{% endblock %}
+{% block content %}
+<header class="masthead"><h1>Trageprotokoll</h1></header>
+<table class="wear"><thead><tr><th>Teil</th><th>Tragetage</th><th>Zuletzt</th></tr></thead><tbody>
+{% for id, category, count, last in rows %}<tr><td><a href="/items/{{ id }}">{{ (category or 'Teil') | label }} · {{ id }}</a></td><td>{{ count }}</td><td>{{ last.strftime('%d.%m.%Y') if last else 'Noch nie erfasst' }}</td></tr>{% endfor %}
+</tbody></table>
+{% endblock %}

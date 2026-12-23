@@ -489,3 +489,9 @@ a {
 .section-title {
   margin-bottom: 26px;
 }
+
+.sections { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; margin-block: 1rem; }
+.sections a, .wear a { color: inherit; text-underline-offset: .2em; }
+.wear { width: 100%; border-collapse: collapse; }
+.wear td, .wear th { padding: .65rem .3rem; text-align: left; border-bottom: 1px solid #ccc; }
+#fitting { width: 100%; height: min(65vh, 640px); touch-action: none; }

@@ -160,6 +160,14 @@ def main() -> None:
     parser.add_argument("--models", nargs="+", help="only these models (default: all available)")
     args = parser.parse_args()
 
+    models = available_models()
+    selected = args.models or list(models)
+    if not selected:
+        parser.error("No model checkpoints or probes found")
+    missing = set(selected) - models.keys()
+    if missing:
+        parser.error(f"Unavailable models: {', '.join(sorted(missing))}")
+
     # Validation set, not the test set: the test set stays untouched until the final comparison.
     # One row per (image, attribute); an image can have labels for several attributes.
     validation = pd.read_parquet(VALIDATION_SET_PATH)
@@ -179,11 +187,8 @@ def main() -> None:
         print(", ".join(f"{key}={value:.3f}" if isinstance(value, float) else f"{key}={value}"
                         for key, value in row.items()), flush=True)
 
-    models = available_models()
-    for model_name, load in models.items():
-        if args.models and model_name not in args.models:
-            continue
-        model, classes = load()
+    for model_name in dict.fromkeys(selected):
+        model, classes = models[model_name]()
         parameters = sum(p.numel() for p in model.parameters())
         print(f"\n{model_name}: {parameters / 1e6:.1f} M parameters", flush=True)
         folder = MODELS_DIR / model_name
@@ -234,6 +239,7 @@ def main() -> None:
         # Only some models measured: keep the other models' rows from earlier runs.
         earlier = pd.read_csv(csv_path)
         table = pd.concat([earlier[~earlier["model"].isin(table["model"])], table], ignore_index=True)
+    csv_path.parent.mkdir(parents=True, exist_ok=True)
     table.to_csv(csv_path, index=False)
     print()
     print(table.to_string(index=False, float_format=lambda x: f"{x:.3f}"))

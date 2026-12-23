@@ -121,3 +121,32 @@ def test_detail_shows_similar_garments(client):
     html = client.get("/items/1").text
     assert "Ähnliche Teile" in html
     assert 'id="garment-2"' in html
+
+
+def test_outfits_and_daily_wear(client):
+    from wardrobe.storage.database import GarmentStatus
+    with Session(client.engine) as session:
+        for i, category in enumerate(("shirt", "pants", "t-shirt", "sweater"), 1):
+            session.add(Garment(id=i, category=category, photo_path="sample", status=GarmentStatus.DONE))
+        session.commit()
+    response = client.get("/outfits?season=winter")
+    assert response.status_code == 200 and "Outfit 3" in response.text
+    assert response.text.index("Pullover") < response.text.index("Hemd")
+    assert client.get("/outfits?season=rain").status_code == 422
+    for _ in range(2):
+        response = client.post("/items/2/wear")
+    assert response.status_code == 200
+    assert response.text.count("Noch nie erfasst") == 3
+    assert "<td>1</td>" in response.text
+
+
+def test_viewer_waits_for_registered_drapes(client):
+    assert "fehlen exportierte Modelle" in client.get("/fitting").text
+    assert client.get("/fitting/body").status_code == 404
+    assert client.get("/fitting/mesh/1").status_code == 404
+
+
+def test_model_free_mode_rejects_try_on(client, monkeypatch):
+    monkeypatch.setenv("CLOSETLENS_MODELS", "0")
+    assert client.post("/try-on", data={"ids": "1"}).status_code == 503
+    assert "Lokal anprobieren" not in client.get("/outfits").text

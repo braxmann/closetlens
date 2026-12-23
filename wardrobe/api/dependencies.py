@@ -1,18 +1,34 @@
 # Shared by the JSON API (main.py) and the HTML pages (web/pages.py).
 # In its own file because main.py imports the pages, so the pages cannot import main.py back.
+import os
+import sys
+from functools import cache
+
 from fastapi import Request
+from sqlalchemy import Engine
 from sqlmodel import Session
 
 from wardrobe.models.embedder import Embedder
 from wardrobe.storage.database import create_db
 from wardrobe.storage.files import FileStorage
 
-engine = create_db()
 storage = FileStorage()
 
 
+def models_enabled() -> bool:
+    # The Windows server runs the worker. A Mac can browse the wardrobe without loading weights.
+    setting = os.environ.get("CLOSETLENS_MODELS")
+    return sys.platform != "darwin" if setting is None else setting == "1"
+
+
+@cache
+def get_engine() -> Engine:
+    """Open and migrate the application database on first use."""
+    return create_db()
+
+
 def get_session():
-    with Session(engine) as session:
+    with Session(get_engine()) as session:
         yield session
 
 
