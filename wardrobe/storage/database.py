@@ -36,6 +36,8 @@ class Garment(SQLModel, table=True):
     # exclude=True: raw bytes cannot be written as JSON, and API clients have no use for them.
     embedding: bytes | None = Field(default=None, exclude=True)
     embedding_model: str | None = None
+    # The last try to cut out the photo failed. Separate from status, which a manual edit sets to DONE.
+    image_failed: bool = False
 
 
 class TryOnJob(SQLModel, table=True):
@@ -62,4 +64,6 @@ def create_db(path: Path = DATABASE_PATH) -> Engine:
             connection.exec_driver_sql("ALTER TABLE garment ADD COLUMN embedding BLOB")
         if "embedding_model" not in columns:
             connection.exec_driver_sql("ALTER TABLE garment ADD COLUMN embedding_model VARCHAR")
+        if "image_failed" not in columns:
+            connection.exec_driver_sql("ALTER TABLE garment ADD COLUMN image_failed BOOLEAN NOT NULL DEFAULT 0")
     return engine

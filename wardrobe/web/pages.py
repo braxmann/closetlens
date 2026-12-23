@@ -3,6 +3,7 @@
 The pages use htmx: HTML attributes like hx-post or hx-get send a request and swap the returned
 HTML fragment into the page, so the server stays the only place with logic and we need almost no JavaScript.
 """
+import re
 from datetime import date
 from pathlib import Path
 from typing import Annotated, get_args
@@ -49,6 +50,9 @@ LABELS = {
     "pending": "Wartet", "processing": "In Arbeit", "done": "Fertig", "failed": "Fehler",
 }
 
+# Endings of German adjectives, as in "rotes Hemd" or "graue Hose".
+ADJECTIVE_ENDING = re.compile("(e|es|er|en|em)$")
+
 # A search always ranks every garment, even ones that fit badly, so only the best ones are shown.
 SEARCH_RESULTS = 12
 SIMILAR_RESULTS = 6
@@ -68,6 +72,16 @@ def find_garment(session: Session, garment_id: int) -> Garment:
     if garment is None:
         raise HTTPException(status_code=404, detail="Garment not found")
     return garment
+
+
+def matches_word(garment: Garment, word: str) -> bool:
+    """Whether one search word names an attribute, in English or German. The word must be in casefold form."""
+    stem = ADJECTIVE_ENDING.sub("", word)  # "rotes" also finds "Rot"
+    for value in (garment.category, garment.main_color, garment.pattern, garment.material, garment.brand):
+        for name in (value, LABELS.get(value)) if value else ():
+            if name and (word in name.casefold() or stem == name.casefold()):
+                return True
+    return False
 
 
 @router.get("/")
@@ -93,11 +107,8 @@ def gallery(
         ranked = search_garments(session, embedder, q, k=None)
         garments = [garment for garment in ranked if garment.id in allowed][:SEARCH_RESULTS]
     elif q:
-        term = q.strip().casefold()
-        garments = [g for g in garments if any(
-            term in str(value).casefold() or term in LABELS.get(value, "").casefold()
-            for value in (g.category, g.main_color, g.pattern, g.material, g.brand) if value
-        )]
+        words = q.casefold().split()
+        garments = [garment for garment in garments if all(matches_word(garment, word) for word in words)]
     # The dict holds the variables the template can use.
     return templates.TemplateResponse(
         request,

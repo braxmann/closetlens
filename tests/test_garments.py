@@ -3,11 +3,12 @@ from io import BytesIO
 import numpy as np
 import pytest
 from PIL import Image
+from sqlalchemy.exc import OperationalError
 from sqlmodel import Session
 from pathlib import Path
 from threading import Event
 
-from wardrobe.jobs.worker import next_pending, run_worker
+from wardrobe.jobs.worker import next_pending, reset_stuck_garments, run_worker
 from wardrobe.models.attributes import GarmentAttributes
 from wardrobe.services.garments import (
     correct_garment, create_garment, embed_missing, process_garment, search_garments, similar_garments,
@@ -239,3 +240,52 @@ def test_embed_missing_fills_old_garments_and_skips_broken_files(session, storag
     assert {g.id for g in search_garments(session, FakeEmbedder(), "anything")} == {old.id, other_model.id}
     assert broken.embedding is None and waiting.embedding is None
     assert embed_missing(session, FakeEmbedder()) == 0
+
+
+def test_embed_missing_ends_early_when_the_server_stops(session, storage):
+    cutout = str(storage.save_cutout(Image.new("RGBA", (4, 4), "red")))
+    session.add_all([Garment(photo_path="x", cutout_path=cutout, status=GarmentStatus.DONE) for _ in range(3)])
+    session.commit()
+    stop = Event()
+
+    class StoppingEmbedder(FakeEmbedder):
+        def embed_images(self, images):
+            stop.set()
+            return super().embed_images(images)
+
+    assert embed_missing(session, StoppingEmbedder(), stop) == 1
+
+
+def test_failed_image_is_tried_again_after_a_restart(session, storage):
+    garment = create_garment(session, storage, photo_bytes())
+    correct_garment(session, garment, GarmentAttributes(category="dress", main_color="red", pattern="dotted"))
+    process_garment(session, storage, garment, FailingBackgroundRemover(), FakeRecognizer(), FakeEmbedder())
+    assert garment.image_failed
+    assert next_pending(session) is None
+    reset_stuck_garments(session)
+    assert next_pending(session) == garment
+    process_garment(session, storage, garment, FakeBackgroundRemover(), FakeRecognizer(), FakeEmbedder())
+    assert garment.cutout_path and not garment.image_failed
+
+
+def test_worker_survives_a_database_error(session, storage, monkeypatch):
+    from wardrobe.jobs import worker
+    garment = create_garment(session, storage, photo_bytes())
+    stop = Event()
+    monkeypatch.setattr(worker, "POLL_SECONDS", 0)
+    calls = []
+
+    def fail_once(session, storage, garment, *models):
+        calls.append(1)
+        if len(calls) == 1:
+            # The job was already claimed when the database failed.
+            garment.status = GarmentStatus.PROCESSING
+            session.commit()
+            raise OperationalError("UPDATE garment", {}, Exception("database is locked"))
+        process_garment(session, storage, garment, *models)
+        stop.set()
+
+    monkeypatch.setattr(worker, "process_garment", fail_once)
+    run_worker(session.get_bind(), storage, FakeBackgroundRemover(), FakeRecognizer(), FakeEmbedder(), stop)
+    session.refresh(garment)
+    assert garment.status == GarmentStatus.DONE

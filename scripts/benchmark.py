@@ -155,6 +155,19 @@ def calibration_inputs(transform, n: int = CALIBRATION_IMAGES) -> list[np.ndarra
     return [cast(torch.Tensor, transform(flatten_on_white(images[id]))).unsqueeze(0).numpy() for id in train_ids]
 
 
+def save_rows(rows: list[dict], csv_path: Path) -> pd.DataFrame:
+    """Replace the measured models in the CSV and keep all others, for example those measured on another computer."""
+    table = pd.DataFrame(rows)
+    if csv_path.exists():
+        earlier = pd.read_csv(csv_path)
+        if rows:
+            earlier = earlier[~earlier["model"].isin(table["model"])]
+        table = pd.concat([earlier, table], ignore_index=True)
+    csv_path.parent.mkdir(parents=True, exist_ok=True)
+    table.to_csv(csv_path, index=False)
+    return table
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--models", nargs="+", help="only these models (default: all available)")
@@ -181,6 +194,7 @@ def main() -> None:
     print(f"{len(ids)} validation images, {len(calibration)} calibration images")
 
     rows = []
+    csv_path = RESULTS_DIR / "m7_benchmark.csv"
 
     def report(row: dict) -> None:
         rows.append(row)
@@ -218,9 +232,13 @@ def main() -> None:
         # ONNX on the CPU: the fp32 export (to check the export itself) and two int8 quantizations.
         # int8 in ONNX Runtime is mainly a CPU technique; the GPU providers do not speed it up.
         fp32_onnx = folder / "fp32.onnx"
-        export_onnx(model, inputs[:2], fp32_onnx, output_names=list(classes))
-        quantized = {"onnx_fp32": fp32_onnx}
-        for name, quantize in [
+        quantized = {}
+        try:
+            export_onnx(model, inputs[:2], fp32_onnx, output_names=list(classes))
+            quantized["onnx_fp32"] = fp32_onnx
+        except Exception as error:  # noqa: BLE001 - keep the PyTorch results
+            print(f"{model_name}: ONNX export failed ({error})")
+        for name, quantize in [] if not quantized else [
             ("onnx_int8_dynamic", lambda out: quantize_int8(fp32_onnx, out)),
             ("onnx_int8_static", lambda out: quantize_int8_static(fp32_onnx, out, calibration)),
         ]:
@@ -230,17 +248,15 @@ def main() -> None:
             except Exception as error:  # noqa: BLE001 - report and go on with the other variants
                 print(f"{model_name} {name}: quantization failed ({error})")
         for name, path in quantized.items():
-            result = measure(onnx_predict(path), inputs, True, classes, ids, validation)
+            try:
+                result = measure(onnx_predict(path), inputs, True, classes, ids, validation)
+            except Exception as error:  # noqa: BLE001 - report and go on with the other variants
+                print(f"{model_name} {name}: failed ({error})")
+                continue
             report({"model": model_name, "variant": name, "device": "cpu", "size_mb": model_size_mb(path), **result})
+        # After every model, so a crash in the next one does not cost these results.
+        table = save_rows(rows, csv_path)
 
-    table = pd.DataFrame(rows)
-    csv_path = RESULTS_DIR / "m7_benchmark.csv"
-    if args.models and csv_path.exists():
-        # Only some models measured: keep the other models' rows from earlier runs.
-        earlier = pd.read_csv(csv_path)
-        table = pd.concat([earlier[~earlier["model"].isin(table["model"])], table], ignore_index=True)
-    csv_path.parent.mkdir(parents=True, exist_ok=True)
-    table.to_csv(csv_path, index=False)
     print()
     print(table.to_string(index=False, float_format=lambda x: f"{x:.3f}"))
 

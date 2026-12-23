@@ -27,4 +27,5 @@ def test_pre_embedding_database_survives_two_startups(tmp_path):
             assert garment.status == GarmentStatus.DONE
             assert garment.embedding is None
             assert garment.embedding_model is None
+            assert garment.image_failed is False
         engine.dispose()

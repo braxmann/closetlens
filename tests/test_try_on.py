@@ -15,8 +15,8 @@ def renderer(monkeypatch):
     popen, processes = subprocess.Popen, []
 
     def use(code):
-        def start(command):
-            processes.append(popen([sys.executable, "-c", code]))
+        def start(command, **options):
+            processes.append(popen([sys.executable, "-c", code], **options))
             return processes[-1]
         monkeypatch.setattr(try_on.subprocess, "Popen", start)
         return processes
@@ -54,3 +54,10 @@ def test_server_stop_ends_the_render_and_requeues_it(renderer, tmp_path):
 def test_jacket_does_not_replace_the_top(categories, shown):
     garments = [Garment(photo_path="x", category=category) for category in categories]
     assert [g.category for g in try_on.layers_for(garments)] == shown
+
+
+def test_renderer_does_not_share_the_process_group_of_the_server(renderer, tmp_path, monkeypatch):
+    # Ctrl+C reaches the whole group of the server.
+    renderer("import os, sys; sys.exit(os.getpgrp() == os.getppid() or os.getpgrp() != os.getpid())")
+    if sys.platform != "win32":
+        assert try_on.render(tmp_path, Event()) == GarmentStatus.DONE

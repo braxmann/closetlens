@@ -1,3 +1,4 @@
+import logging
 from threading import Event
 
 from sqlalchemy import Engine, and_, or_, update
@@ -11,15 +12,20 @@ from wardrobe.services.try_on import process_next_try_on
 from wardrobe.storage.database import Garment, GarmentStatus, TryOnJob
 from wardrobe.storage.files import FileStorage
 
+logger = logging.getLogger(__name__)
+
 POLL_SECONDS = 1
 
 
-def next_pending(session: Session, skip: set[int] = frozenset()) -> Garment | None:
+def next_pending(session: Session) -> Garment | None:
     """The oldest garment without image results, also if its attributes were already entered by hand."""
-    edited_early = and_(Garment.status == GarmentStatus.DONE, Garment.cutout_path.is_(None))
+    # A failed image is not tried again until the next start, otherwise this would be an endless loop.
+    edited_early = and_(
+        Garment.status == GarmentStatus.DONE, Garment.cutout_path.is_(None), Garment.image_failed.is_(False),
+    )
     query = (
         select(Garment)
-        .where(or_(Garment.status == GarmentStatus.PENDING, edited_early), Garment.id.not_in(skip))
+        .where(or_(Garment.status == GarmentStatus.PENDING, edited_early))
         .order_by(Garment.created_at, Garment.id)
         .limit(1)
     )
@@ -27,6 +33,10 @@ def next_pending(session: Session, skip: set[int] = frozenset()) -> Garment | No
 
 
 def reset_stuck_garments(session: Session) -> None:
+    """Queue interrupted jobs again, and give edited garments one new try for their image."""
+    session.execute(update(Garment).where(Garment.status == GarmentStatus.DONE, Garment.cutout_path.is_(None)).values(
+        image_failed=False,
+    ))
     session.execute(update(Garment).where(Garment.status == GarmentStatus.PROCESSING).values(
         status=GarmentStatus.PENDING,
     ))
@@ -44,24 +54,32 @@ def run_worker(
     embedder: Embedder,
     stop: Event,
 ) -> None:
-    with Session(engine) as session:
-        embed_missing(session, embedder)
     prefer_try_on = True
-    # An edited garment stays DONE when its image fails. Try it once per server start, not in an endless loop.
-    failed: set[int] = set()
+    embeddings_checked = interrupted = False
     while not stop.is_set():
-        # A fresh session per job: a session belongs to one thread and should not live forever.
-        with Session(engine) as session:
-            if prefer_try_on and process_next_try_on(session, storage, stop):
-                prefer_try_on = False
-                continue
-            garment = next_pending(session, failed)
-            if garment is not None:
-                process_garment(session, storage, garment, remover, recognizer, embedder)
-                if garment.cutout_path is None:
-                    failed.add(garment.id)
-                prefer_try_on = True
-                continue
-            if not prefer_try_on and process_next_try_on(session, storage, stop):
-                continue
+        try:
+            # A fresh session per job: a session belongs to one thread and should not live forever.
+            with Session(engine) as session:
+                if interrupted:
+                    # The failed job may still be marked as processing. This is the only worker, so nobody else has it.
+                    reset_stuck_garments(session)
+                    interrupted = False
+                if not embeddings_checked:
+                    embeddings_checked = True
+                    embed_missing(session, embedder, stop)
+                    continue
+                if prefer_try_on and process_next_try_on(session, storage, stop):
+                    prefer_try_on = False
+                    continue
+                garment = next_pending(session)
+                if garment is not None:
+                    process_garment(session, storage, garment, remover, recognizer, embedder)
+                    prefer_try_on = True
+                    continue
+                if not prefer_try_on and process_next_try_on(session, storage, stop):
+                    continue
+        except Exception:
+            # For example a locked database. Without this the thread would end and every later upload would wait forever.
+            logger.exception("Worker error, trying again")
+            interrupted = True
         stop.wait(POLL_SECONDS)  # nothing to do; wakes up early when stop is set

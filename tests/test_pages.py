@@ -72,7 +72,7 @@ def test_upload_returns_polling_icon_and_count(client):
     assert "1 Teil<" in html
 
 
-def test_edit_saves_correction_and_stops_polling(client):
+def test_edit_saves_correction_and_polls_until_the_image_is_there(client):
     upload(client)
     form = {"category": "pants", "main_color": "blue", "pattern": "solid", "brand": "null", "material": ""}
     response = client.post("/items/1", data=form, follow_redirects=False)
@@ -80,7 +80,12 @@ def test_edit_saves_correction_and_stops_polling(client):
 
     icon = client.get("/items/1/icon").text
     assert "Hose" in icon
-    assert "hx-trigger" not in icon  # done, so polling stops
+    assert "hx-trigger" in icon  # the worker still adds the image
+
+    with Session(client.engine) as session:
+        session.get(Garment, 1).cutout_path = "a.png"
+        session.commit()
+    assert "hx-trigger" not in client.get("/items/1/icon").text
 
 
 def test_edit_rejects_invalid_value(client):
@@ -208,3 +213,28 @@ def test_huge_portrait_is_rejected(client, tmp_path, monkeypatch):
         session.commit()
     response = client.post("/try-on", data={"ids": "1"}, files={"portrait": ("p.jpeg", photo_bytes(), "image/jpeg")})
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize("query, found", [
+    ("Hemd", True), ("rotes Hemd", True), ("Hemd rot", True), ("red shirt", True), ("gestreiftes", True),
+    ("blaues Hemd", False), ("rote Hose", False), ("  ", True),
+])
+def test_search_without_a_model_matches_every_word(client, query, found):
+    app.dependency_overrides[get_embedder] = lambda: None
+    with Session(client.engine) as session:
+        session.add(Garment(id=1, category="shirt", main_color="red", pattern="striped", photo_path="x"))
+        session.commit()
+    assert ('id="garment-1"' in client.get("/", params={"q": query}).text) == found
+
+
+def test_edited_garment_polls_until_its_image_arrives_or_fails(client):
+    from wardrobe.storage.database import GarmentStatus
+    with Session(client.engine) as session:
+        session.add(Garment(id=1, category="shirt", photo_path="x", status=GarmentStatus.DONE))
+        session.add(Garment(id=2, category="shirt", photo_path="x", status=GarmentStatus.DONE, image_failed=True))
+        session.add(Garment(id=3, category="shirt", photo_path="x", cutout_path="a.png", status=GarmentStatus.DONE))
+        session.commit()
+    assert "hx-get" in client.get("/items/1/icon").text
+    failed = client.get("/items/2/icon").text
+    assert "hx-get" not in failed and "Fehler" in failed
+    assert "hx-get" not in client.get("/items/3/icon").text

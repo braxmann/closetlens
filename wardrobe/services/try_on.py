@@ -37,7 +37,10 @@ def layers_for(garments):
 
 def render(folder: Path, stop: Event) -> GarmentStatus:
     """Run the renderer. PENDING means the server is stopping and the job should run again later."""
-    process = subprocess.Popen([str(PYTHON), "-m", "scripts.render_try_on", str(folder), str(WEIGHTS)])
+    # Its own process group: Ctrl+C in the server's terminal must not hit the renderer directly, because its exit
+    # would look like a failed job. The finally block below ends it instead.
+    group = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True})
+    process = subprocess.Popen([str(PYTHON), "-m", "scripts.render_try_on", str(folder), str(WEIGHTS)], **group)
     deadline = monotonic() + MAX_RENDER_SECONDS
     try:
         while process.poll() is None:

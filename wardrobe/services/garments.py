@@ -46,6 +46,7 @@ def process_garment(session, storage, garment, remover, recognizer, embedder) ->
             embedding=embedding.astype(np.float32).tobytes(),
             embedding_model=embedder.name,
             cutout_path=str(path),
+            image_failed=False,
         ))
         if attributes is not None:
             session.execute(processing.values(**attributes.model_dump(), status=GarmentStatus.DONE))
@@ -53,14 +54,16 @@ def process_garment(session, storage, garment, remover, recognizer, embedder) ->
     except Exception:
         logger.exception("Processing failed for garment %s", garment_id)
         session.rollback()
+        session.execute(row.values(image_failed=True))
         session.execute(processing.values(status=GarmentStatus.FAILED))
         session.commit()
 
 
-def embed_missing(session, embedder) -> int:
+def embed_missing(session, embedder, stop=None) -> int:
     """Embed finished cutouts that have no vector from this model yet, and return how many were added.
 
     Such garments come from before M5 or from an earlier embedding model. Search never finds them otherwise.
+    A set stop event ends the work early; the next start continues with the rest.
     """
     rows = session.exec(
         select(Garment.id, Garment.cutout_path)
@@ -69,6 +72,8 @@ def embed_missing(session, embedder) -> int:
     ).all()
     added = 0
     for garment_id, cutout_path in rows:
+        if stop is not None and stop.is_set():
+            break
         try:
             with Image.open(cutout_path) as cutout:
                 embedding = embedder.embed_images([cutout])[0]

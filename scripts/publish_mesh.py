@@ -7,6 +7,13 @@ from PIL import Image
 import trimesh
 
 
+def vertex_color(srgb):
+    """An opaque color for glTF: vertex colors are linear there, while photos store sRGB values."""
+    value = np.asarray(srgb, dtype=float)[:3] / 255
+    linear = np.where(value <= 0.04045, value / 12.92, ((value + 0.055) / 1.055) ** 2.4)
+    return np.append((linear * 255).round(), 255).astype("uint8")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--body", required=True, type=Path, help="GarmentCode body OBJ in metres")
@@ -23,10 +30,10 @@ def main():
     foreground = pixels[pixels[..., 3] > 127]
     if not len(foreground):
         parser.error("Empty cutout")
-    mesh.visual = trimesh.visual.ColorVisuals(mesh=mesh, face_colors=np.median(foreground, axis=0).astype("uint8"))
+    mesh.visual = trimesh.visual.ColorVisuals(mesh=mesh, face_colors=vertex_color(np.median(foreground, axis=0)))
     body = trimesh.load(args.body, force="mesh", process=False)
     body.apply_translation([0, max(0, -body.bounds[0, 1]), 0])
-    body.visual = trimesh.visual.ColorVisuals(mesh=body, face_colors=[198, 185, 171, 255])
+    body.visual = trimesh.visual.ColorVisuals(mesh=body, face_colors=vertex_color([198, 185, 171]))
     args.output.mkdir(parents=True, exist_ok=True)
     # Mixing garments draped on different bodies produces misleading fit.
     body_file = args.output / "body.glb"

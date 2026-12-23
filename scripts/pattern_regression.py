@@ -52,6 +52,9 @@ def train(args):
             meta = design["meta"]
             if meta["upper"]["v"] != "Shirt" or meta["bottom"]["v"] or design["sleeve"]["sleeveless"]["v"]:
                 continue
+            # The left half then has its own sleeve, but the label would only describe the right one.
+            if design["left"]["enable_asym"]["v"]:
+                continue
             key = (row["batch"], row["body"], row["element"])
             group = split.get(f"garments_5000_{key[0]}/{key[1]}_body/{key[2]}")
             if group in samples:

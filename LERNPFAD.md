@@ -67,6 +67,23 @@ Die [Reviews vom 18. Dezember](docs/meilenstein-reviews.md) enthalten den aktuel
 | Vor M14 | Welchen Cloud-Anbieter und welches Budget ich für einen Trainingslauf freigebe. |
 | Nach der ersten 3D-Anprobe | Welche der optionalen Experimente ich nach den offenen Zielhardware-Tests vertiefe. |
 
+**Plan ab Dezember 2026**
+
+Nächstes Ziel: mein gestreiftes T-Shirt (Nr. 4) und meine Jeans (Nr. 1) zusammen auf einem Körper mit meinen Maßen.
+
+| Schritt | Was passiert | Mein Teil | Fertig, wenn |
+|---|---|---|---|
+| 1. Abschließen (M7, M9) | Benchmark und 2D-Anprobe am PC, danach Pull Request nach `main` | beides am PC starten | ein echtes Anprobebild existiert und `main` aktuell ist |
+| 2. Maße (M10) | Schnitt in meiner Größe erzeugen und mit dem Standard vergleichen | 25 Werte messen, die wichtigsten 2–3-mal | mein Schnitt vorliegt |
+| 3. Echtes Shirt (M13) | T-Shirt Nr. 4 nachbauen, zuerst auf der Standardfigur, Streifen als Textur | Brustbreite, Länge und Ärmel flach messen | man das Shirt wiedererkennt |
+| 4. Mein Körper (M12) | Messpunkte angleichen, Anny und SMPL-X anpassen und vergleichen | für SMPL-X registrieren, Front- und Seitenfoto | die Kontrollmaße nahe an meiner Messstreuung liegen |
+| 5. Zusammenführen (M13) | Shirt und Jeans auf meinem Körper simulieren und in die App laden | Jeans ausmessen | ich beides in der App drehen kann |
+
+Schritt 3 kommt vor Schritt 4, weil das Körpermodell das größte Risiko ist und das Shirt auch auf der Standardfigur funktioniert.
+Sind beide Körpermodelle zu ungenau, nehme ich das bessere und notiere die Abweichung. Shirt und Jeans werden einzeln
+simuliert und können sich am Bund durchdringen (`scripts.check_layers`). Klein und jederzeit möglich: die deutsche Suche
+verbessern („weißes Hemd“ findet schlechter als „white shirt“). M14 folgt erst mit guten Maßen aus Schritt 4.
+
 Laufend, nach jeder Stufe: README, Architekturdiagramm und Demo-GIF ergänzen.
 Die Auswertung aus M4, M6 und M7 wird der Kern des Portfolios.
 

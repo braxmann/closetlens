@@ -32,8 +32,13 @@ button.addEventListener("click", async () => {
     function load(url) {
       if (!cache.has(url)) {
         const model = loader.loadAsync(url).then(({scene}) => {
-          // Meshes without a material count as metal in glTF, which is black without surroundings to reflect.
-          scene.traverse(object => { if (object.material) object.material.metalness = 0; });
+          scene.traverse(({material}) => {
+            if (!material) return;
+            // Meshes without a material count as metal in glTF, which is black without surroundings to reflect.
+            material.metalness = 0;
+            // Fabric is a single layer: also draw its inside, visible through collar, sleeves and hem.
+            material.side = THREE.DoubleSide;
+          });
           return scene;
         });
         cache.set(url, model);
