@@ -11,19 +11,28 @@ import torch
 import trimesh
 import yaml
 
+# SMPL-X joints from the shoulders to the fingers. In the T-pose the arms are at chest height.
+ARM_JOINTS = [*range(16, 22), *range(25, 55)]
+
+
+def without_arms(faces, joint_of_vertex):
+    """The faces that have no vertex moved mainly by an arm joint."""
+    return faces[~np.isin(joint_of_vertex, ARM_JOINTS)[faces].any(axis=1)]
+
 
 def section_cm(mesh, y, *, thigh=False):
     section = mesh.section(plane_normal=[0, 1, 0], plane_origin=[0, y, 0])
     if section is None:
         raise ValueError(f"No mesh section at y={y:.3f} m")
-    # Use one closed contour per limb. A hull bridges shallow anatomical grooves like a tape.
-    paths = [line[:, [0, 2]] for line in section.discrete if len(line) > 3]
+    # A hull bridges shallow anatomical grooves like a tape.
     if thigh:
-        paths = [line for line in paths if line[:, 0].min() > 0]
+        # One closed contour per leg.
+        paths = [line[:, [0, 2]] for line in section.discrete if len(line) > 3 and line[:, 0].min() > 0]
     else:
-        paths = [line for line in paths if line[:, 0].min() < 0 < line[:, 0].max()]
+        # Without arms the contour is open at the armpits, so take all points instead of closed paths.
+        paths = [section.vertices[:, [0, 2]]]
     if not paths:
-        raise ValueError(f"No {'right leg' if thigh else 'trunk'} contour at y={y:.3f} m")
+        raise ValueError(f"No right leg contour at y={y:.3f} m")
     return max(ConvexHull(line).area for line in paths) * 100
 
 
@@ -39,21 +48,25 @@ def main():
     if any(not isinstance(target.get(key), (int, float)) or target[key] <= 0 for key in fields):
         parser.error("Incomplete body measurements")
     model = smplx.create(args.models, model_type="smplx", gender=args.gender, ext="npz", num_betas=10)
+    trunk_faces = without_arms(np.asarray(model.faces, dtype=int), model.lbs_weights.argmax(dim=1).numpy())
     waist = (target["height"] - target["head_l"] - target["waist_line"]) / target["height"]
     hip = waist - target["hips_line"] / target["height"]
     # Waist/hip levels are estimates from tape landmarks. Chest and underbust use distinct bands.
+    # On the GarmentCode reference bodies the bust lies at 0.4 to 0.5 between waist and neck; from 0.6 on
+    # the section runs through the armpits and is far too large.
     neck = 1 - target["head_l"] / target["height"]
 
     def evaluate(beta, held_out=False):
         with torch.no_grad():
             output = model(betas=torch.from_numpy(beta.astype("float32"))[None])
         mesh = trimesh.Trimesh(output.vertices[0].numpy(), model.faces, process=False)
+        trunk = trimesh.Trimesh(mesh.vertices, trunk_faces, process=False)
         foot, top = mesh.bounds[:, 1]
         height = top - foot
         def at(level):
-            return section_cm(mesh, foot + level * height)
+            return section_cm(trunk, foot + level * height)
         values = {"height": height * 100, "waist": at(waist), "hips": at(hip),
-                  "bust": max(at(t) for t in np.linspace(waist + .45 * (neck - waist), waist + .7 * (neck - waist), 4))}
+                  "bust": max(at(t) for t in np.linspace(waist + .4 * (neck - waist), waist + .5 * (neck - waist), 3))}
         if held_out:
             values["underbust"] = at(waist + .35 * (neck - waist))
             level = hip - target["crotch_hip_diff"] / target["height"] - .04

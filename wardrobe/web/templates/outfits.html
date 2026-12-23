@@ -16,6 +16,7 @@
   {% for g in outfit %}<input type="hidden" name="ids" value="{{ g.id }}">{% endfor %}
   <label>Personenfoto {% if example_available %}(optional, sonst Demofoto){% endif %}
     <input type="file" name="portrait" accept="image/*" {% if not example_available %}required{% endif %}></label>
+  {% if outfit | selectattr("category", "equalto", "jacket") | list %}<p>Die Anprobe zeigt das Outfit ohne Jacke.</p>{% endif %}
   <button class="button">Lokal anprobieren</button>
 </form>
 {% endif %}</section>

@@ -10,6 +10,7 @@ from typing import Annotated, get_args
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from PIL import Image
 from pydantic import ValidationError
 from sqlalchemy.dialects.sqlite import insert
 from sqlmodel import Session, func, select
@@ -211,7 +212,7 @@ def start_try_on(
         raise HTTPException(422, "Bitte ein Personenfoto auswählen.")
     try:
         job = try_on.queue_try_on(session, storage, garments, portrait.file if portrait else try_on.EXAMPLE)
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, Image.DecompressionBombError) as exc:
         raise HTTPException(422, "Personenfoto oder Kleidungsbild fehlt oder ist unlesbar.") from exc
     return RedirectResponse(f"/try-on/{job.id}", status_code=303)
 
@@ -241,6 +242,7 @@ def fitting(request: Request, session: Session = Depends(get_session), storage: 
         "body": (folder / "body.glb").is_file(), "description": "Vorschau auf dem Referenzkörper",
         "tops": [g for g in available if try_on.CATEGORIES.get(g.category) == "tops"],
         "bottoms": [g for g in available if try_on.CATEGORIES.get(g.category) == "bottoms"],
+        "dresses": [g for g in available if try_on.CATEGORIES.get(g.category) == "one-pieces"],
     })
 
 

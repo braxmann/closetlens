@@ -50,7 +50,7 @@ def run_worker(
     while not stop.is_set():
         # A fresh session per job: a session belongs to one thread and should not live forever.
         with Session(engine) as session:
-            if prefer_try_on and process_next_try_on(session, storage):
+            if prefer_try_on and process_next_try_on(session, storage, stop):
                 prefer_try_on = False
                 continue
             garment = next_pending(session, failed)
@@ -60,6 +60,6 @@ def run_worker(
                     failed.add(garment.id)
                 prefer_try_on = True
                 continue
-            if not prefer_try_on and process_next_try_on(session, storage):
+            if not prefer_try_on and process_next_try_on(session, storage, stop):
                 continue
         stop.wait(POLL_SECONDS)  # nothing to do; wakes up early when stop is set

@@ -179,14 +179,14 @@ def test_try_on_queue_finishes_with_stub_renderer(session, storage, monkeypatch)
     job = try_on.queue_try_on(session, storage, [garment], BytesIO(photo_bytes()))
     calls = []
 
-    def stub_render(command, check):
-        calls.append(command)
-        folder = Path(command[-2])
+    def stub_render(folder, stop):
+        calls.append(folder)
         Image.new("RGB", (4, 4)).save(folder / "result.png")
-    monkeypatch.setattr(try_on.subprocess, "run", stub_render)
-    assert try_on.process_next_try_on(session, storage)
+        return GarmentStatus.DONE
+    monkeypatch.setattr(try_on, "render", stub_render)
+    assert try_on.process_next_try_on(session, storage, Event())
     assert session.get(TryOnJob, job.id).status == GarmentStatus.DONE
-    assert not try_on.process_next_try_on(session, storage)
+    assert not try_on.process_next_try_on(session, storage, Event())
     assert len(calls) == 1
 
 

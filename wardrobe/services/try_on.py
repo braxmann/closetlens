@@ -4,6 +4,8 @@ import logging
 import os
 import subprocess
 from pathlib import Path
+from threading import Event
+from time import monotonic
 from uuid import uuid4
 
 from PIL import Image, ImageOps
@@ -20,11 +22,46 @@ CATEGORIES = {
 PYTHON = Path("data/m9/venv") / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 WEIGHTS = Path("data/m9/weights")
 EXAMPLE = Path("data/m9/fashn/examples/data/model.webp")
+MAX_RENDER_SECONDS = 30 * 60
+
+
+def layers_for(garments):
+    """The garments FASHN can show together. It has no category for shoes.
+
+    Each pass replaces the clothes in its region, so a jacket would erase the top or dress under it.
+    """
+    layers = [g for g in garments if g.category in CATEGORIES]
+    inner = [g for g in layers if g.category != "jacket"]
+    return inner if any(CATEGORIES[g.category] != "bottoms" for g in inner) else layers
+
+
+def render(folder: Path, stop: Event) -> GarmentStatus:
+    """Run the renderer. PENDING means the server is stopping and the job should run again later."""
+    process = subprocess.Popen([str(PYTHON), "-m", "scripts.render_try_on", str(folder), str(WEIGHTS)])
+    deadline = monotonic() + MAX_RENDER_SECONDS
+    try:
+        while process.poll() is None:
+            if stop.wait(0.5):
+                return GarmentStatus.PENDING
+            if monotonic() > deadline:
+                logger.error("Try-on in %s stopped after %s seconds", folder, MAX_RENDER_SECONDS)
+                return GarmentStatus.FAILED
+        if process.returncode:
+            logger.error("Try-on in %s failed with exit code %s", folder, process.returncode)
+            return GarmentStatus.FAILED
+        return GarmentStatus.DONE
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
 
 
 def queue_try_on(session, storage, garments, portrait):
-    # Shoes are outside the three categories supported by FASHN.
-    layers = [g for g in garments if g.category in CATEGORIES]
+    layers = layers_for(garments)
     if not layers or any(not g.cutout_path or not Path(g.cutout_path).is_file() for g in layers):
         raise ValueError("Für die Anprobe fehlen freigestellte Teile.")
     job = TryOnJob(id=uuid4().hex)
@@ -44,7 +81,7 @@ def queue_try_on(session, storage, garments, portrait):
     return job
 
 
-def process_next_try_on(session, storage):
+def process_next_try_on(session, storage, stop: Event):
     job_id = session.exec(select(TryOnJob.id).where(TryOnJob.status == GarmentStatus.PENDING)
                           .order_by(TryOnJob.created_at).limit(1)).first()
     if job_id is None:
@@ -55,9 +92,8 @@ def process_next_try_on(session, storage):
     if claim.rowcount:
         folder = storage.base_dir / "try_on" / job_id
         try:
-            subprocess.run([str(PYTHON), "-m", "scripts.render_try_on", str(folder), str(WEIGHTS)], check=True)
-            status = GarmentStatus.DONE
-        except (OSError, subprocess.SubprocessError):
+            status = render(folder, stop)
+        except OSError:
             logger.exception("Try-on job %s failed", job_id)
             status = GarmentStatus.FAILED
         session.execute(row.values(status=status))

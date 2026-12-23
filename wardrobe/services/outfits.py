@@ -31,13 +31,14 @@ def suggestions(garments: list[Garment], season: Season) -> list[tuple[Garment, 
     shoes = [g for g in garments if g.category == "shoes"]
     jackets = [g for g in garments if g.category == "jacket"] if season != "summer" else []
 
-    def outfits():
-        for base in chain(product(tops, bottoms), dresses):
-            for jacket, shoe in product(jackets or [None], shoes or [None]):
-                yield base + tuple(g for g in (jacket, shoe) if g is not None)
+    def with_accessories(base):
+        """The best variant of one base, so the same clothes with other shoes cannot fill several places."""
+        variants = product(jackets or [None], shoes or [None])
+        return max((base + tuple(g for g in extra if g is not None) for extra in variants), key=score)
 
     def score(parts):
-        seasonal = sum(g.category in PREFERRED[season] for g in parts)
+        # A dress replaces a top and a bottom, so it counts for both.
+        seasonal = sum((2 if g.category == "dress" else 1) for g in parts if g.category in PREFERRED[season])
         colors = {g.main_color for g in parts if g.main_color} - NEUTRAL
         styles = {g.formality for g in parts}
         rules = 2 * seasonal - max(0, len(colors) - 1) - ("formal" in styles and "casual" in styles)
@@ -51,4 +52,10 @@ def suggestions(garments: list[Garment], season: Season) -> list[tuple[Garment, 
                     similarity = float(left @ right)
         return rules, similarity
 
-    return nlargest(3, outfits(), key=score)
+    best = nlargest(3, map(with_accessories, chain(product(tops, bottoms), dresses)), key=score)
+    # A dress alone has no top-bottom similarity and would lose every tie, so it gets the last place on equal rules.
+    if dresses and not any(parts[0].category == "dress" for parts in best):
+        dress = max(map(with_accessories, dresses), key=score)
+        if score(dress)[0] >= score(best[-1])[0]:
+            best[-1] = dress
+    return best

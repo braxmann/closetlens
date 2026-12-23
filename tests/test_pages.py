@@ -177,3 +177,34 @@ def test_try_on_without_a_photo_uses_the_demo_photo(client, tmp_path, monkeypatc
     with Session(client.engine) as session:
         job = session.exec(select(TryOnJob)).one()
     assert (tmp_path / "try_on" / job.id / "person.jpg").is_file()
+
+
+def test_published_dress_can_be_selected(client, tmp_path):
+    from wardrobe.storage.database import GarmentStatus
+    folder = tmp_path / "fitting"
+    folder.mkdir()
+    for name in ("body.glb", "1.glb"):
+        (folder / name).touch()
+    with Session(client.engine) as session:
+        session.add(Garment(id=1, category="dress", photo_path="x", status=GarmentStatus.DONE))
+        session.commit()
+    html = client.get("/fitting").text
+    assert '<option value="/fitting/mesh/1" selected>' in html
+    assert "data-dress" in html
+
+
+def test_huge_portrait_is_rejected(client, tmp_path, monkeypatch):
+    from wardrobe.services import try_on
+    from wardrobe.storage.database import GarmentStatus
+    picture = tmp_path / "demo.png"
+    Image.new("RGB", (4, 4)).save(picture)
+    (tmp_path / "model.safetensors").touch()
+    monkeypatch.setenv("CLOSETLENS_MODELS", "1")
+    monkeypatch.setattr(try_on, "PYTHON", picture)
+    monkeypatch.setattr(try_on, "WEIGHTS", tmp_path)
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 4)  # 16 pixels are more than twice the limit
+    with Session(client.engine) as session:
+        session.add(Garment(id=1, category="shirt", photo_path="x", cutout_path=str(picture), status=GarmentStatus.DONE))
+        session.commit()
+    response = client.post("/try-on", data={"ids": "1"}, files={"portrait": ("p.jpeg", photo_bytes(), "image/jpeg")})
+    assert response.status_code == 422

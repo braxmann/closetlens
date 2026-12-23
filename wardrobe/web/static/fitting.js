@@ -30,7 +30,12 @@ button.addEventListener("click", async () => {
     const loader = new THREE.GLTFLoader();
     const cache = new Map();
     function load(url) {
-      if (!cache.has(url)) cache.set(url, loader.loadAsync(url).then(model => model.scene));
+      if (!cache.has(url)) {
+        const model = loader.loadAsync(url).then(model => model.scene);
+        cache.set(url, model);
+        // Forget a failed download, so choosing the garment again starts a new request.
+        model.catch(() => cache.delete(url));
+      }
       return cache.get(url);
     }
     scene.add(await load("/fitting/body"));
@@ -51,7 +56,13 @@ button.addEventListener("click", async () => {
         status.textContent = "Das gewählte Kleidungsmodell konnte nicht geladen werden.";
       }
     }
-    selects.forEach(select => select.addEventListener("change", update));
+    selects.forEach(select => select.addEventListener("change", () => {
+      // A dress replaces top and bottom, and the other way round.
+      if (select.value) {
+        selects.filter(s => ("dress" in s.dataset) !== ("dress" in select.dataset)).forEach(s => { s.value = ""; });
+      }
+      update();
+    }));
     await update();
     button.hidden = true;
   } catch {
