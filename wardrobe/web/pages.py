@@ -3,7 +3,6 @@
 The pages use htmx: HTML attributes like hx-post or hx-get send a request and swap the returned
 HTML fragment into the page, so the server stays the only place with logic and we need almost no JavaScript.
 """
-import re
 from datetime import date
 from pathlib import Path
 from typing import Annotated, get_args
@@ -50,8 +49,8 @@ LABELS = {
     "pending": "Wartet", "processing": "In Arbeit", "done": "Fertig", "failed": "Fehler",
 }
 
-# Endings of German adjectives, as in "rotes Hemd" or "graue Hose".
-ADJECTIVE_ENDING = re.compile("(e|es|er|en|em)$")
+# German endings, as in "rotes Hemd", "beiges Kleid" or "Hosen". Short ones for words that already end in "e".
+ENDINGS = ("", "e", "es", "er", "en", "em", "s", "r", "n", "m")
 
 # A search always ranks every garment, even ones that fit badly, so only the best ones are shown.
 SEARCH_RESULTS = 12
@@ -76,10 +75,10 @@ def find_garment(session: Session, garment_id: int) -> Garment:
 
 def matches_word(garment: Garment, word: str) -> bool:
     """Whether one search word names an attribute, in English or German. The word must be in casefold form."""
-    stem = ADJECTIVE_ENDING.sub("", word)  # "rotes" also finds "Rot"
+    stems = {word.removesuffix(ending) for ending in ENDINGS}  # "rotes" also finds "Rot"
     for value in (garment.category, garment.main_color, garment.pattern, garment.material, garment.brand):
         for name in (value, LABELS.get(value)) if value else ():
-            if name and (word in name.casefold() or stem == name.casefold()):
+            if name and (word in name.casefold() or name.casefold() in stems):
                 return True
     return False
 

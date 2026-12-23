@@ -289,3 +289,21 @@ def test_worker_survives_a_database_error(session, storage, monkeypatch):
     run_worker(session.get_bind(), storage, FakeBackgroundRemover(), FakeRecognizer(), FakeEmbedder(), stop)
     session.refresh(garment)
     assert garment.status == GarmentStatus.DONE
+
+
+def test_worker_repeats_the_embedding_check_after_a_database_error(session, storage, monkeypatch):
+    from wardrobe.jobs import worker
+    stop = Event()
+    monkeypatch.setattr(worker, "POLL_SECONDS", 0)
+    calls = []
+
+    def fail_once(session, embedder, stop):
+        calls.append(1)
+        if len(calls) == 1:
+            raise OperationalError("SELECT garment", {}, Exception("database is locked"))
+
+    monkeypatch.setattr(worker, "embed_missing", fail_once)
+    # The worker reaches the queue only after a successful check.
+    monkeypatch.setattr(worker, "process_next_try_on", lambda *args: stop.set())
+    run_worker(session.get_bind(), storage, FakeBackgroundRemover(), FakeRecognizer(), FakeEmbedder(), stop)
+    assert len(calls) == 2

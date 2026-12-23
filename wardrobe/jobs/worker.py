@@ -65,8 +65,8 @@ def run_worker(
                     reset_stuck_garments(session)
                     interrupted = False
                 if not embeddings_checked:
-                    embeddings_checked = True
                     embed_missing(session, embedder, stop)
+                    embeddings_checked = True  # only now, so a database error leads to another try
                     continue
                 if prefer_try_on and process_next_try_on(session, storage, stop):
                     prefer_try_on = False

@@ -217,7 +217,7 @@ def test_huge_portrait_is_rejected(client, tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("query, found", [
     ("Hemd", True), ("rotes Hemd", True), ("Hemd rot", True), ("red shirt", True), ("gestreiftes", True),
-    ("blaues Hemd", False), ("rote Hose", False), ("  ", True),
+    ("blaues Hemd", False), ("rote Hose", False), ("  ", True), ("Hemden", True), ("Hosen", False),
 ])
 def test_search_without_a_model_matches_every_word(client, query, found):
     app.dependency_overrides[get_embedder] = lambda: None
@@ -238,3 +238,15 @@ def test_edited_garment_polls_until_its_image_arrives_or_fails(client):
     failed = client.get("/items/2/icon").text
     assert "hx-get" not in failed and "Fehler" in failed
     assert "hx-get" not in client.get("/items/3/icon").text
+
+
+@pytest.mark.parametrize("query", ["beiges Kleid", "beige Kleider", "Kleid beige", "beiger"])
+def test_search_without_a_model_knows_words_ending_in_e(client, query):
+    app.dependency_overrides[get_embedder] = lambda: None
+    with Session(client.engine) as session:
+        session.add(Garment(id=1, category="dress", main_color="beige", photo_path="x"))
+        session.add(Garment(id=2, category="pants", main_color="blue", photo_path="x"))
+        session.commit()
+    html = client.get("/", params={"q": query}).text
+    assert 'id="garment-1"' in html and 'id="garment-2"' not in html
+    assert 'id="garment-2"' in client.get("/", params={"q": "blaue Hosen"}).text
