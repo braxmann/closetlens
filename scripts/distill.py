@@ -9,6 +9,7 @@ Run from the project root:
     .venv/bin/python -m scripts.distill --alpha 0.7 --run mobilenet-distill     # with teacher
     .venv/bin/python -m scripts.distill --limit 512 --epochs 1                  # quick check that everything works
 Writes data/evaluation/distill_<run>.csv (one row per epoch) and the best model to data/models/student_<run>.pt.
+With --limit both file names start with quick_, so a quick check never replaces a trained student.
 """
 import argparse
 import math
@@ -93,6 +94,8 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--limit", type=int, help="use only this many training images (quick test)")
     args = parser.parse_args()
+    # benchmark.py collects student_*.pt, so the prefix also keeps quick checks out of the comparison.
+    prefix = "quick_" if args.limit else ""
     device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
     torch.manual_seed(0)
 
@@ -149,7 +152,7 @@ def main() -> None:
     # --- Training ---
     history, best = [], -1.0
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    checkpoint_path = PROBES_DIR / f"student_{args.run}.pt"
+    checkpoint_path = PROBES_DIR / f"{prefix}student_{args.run}.pt"
     for epoch in range(1, args.epochs + 1):
         start = time.perf_counter()
         model.train()
@@ -184,7 +187,7 @@ def main() -> None:
             torch.save({"student": args.student, "classes": classes, "alpha": args.alpha,
                         "temperature": args.temperature, "epoch": epoch, "state_dict": model.state_dict()},
                        checkpoint_path)
-        pd.DataFrame(history).to_csv(RESULTS_DIR / f"distill_{args.run}.csv", index=False)
+        pd.DataFrame(history).to_csv(RESULTS_DIR / f"{prefix}distill_{args.run}.csv", index=False)
 
     print(f"Best mean validation accuracy {best:.3f}, saved to {checkpoint_path}")
 

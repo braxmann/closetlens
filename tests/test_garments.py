@@ -5,7 +5,9 @@ import pytest
 from PIL import Image
 from sqlmodel import Session
 from pathlib import Path
+from threading import Event
 
+from wardrobe.jobs.worker import next_pending, run_worker
 from wardrobe.models.attributes import GarmentAttributes
 from wardrobe.services.garments import (
     correct_garment, create_garment, process_garment, search_garments, similar_garments,
@@ -186,3 +188,38 @@ def test_try_on_queue_finishes_with_stub_renderer(session, storage, monkeypatch)
     assert session.get(TryOnJob, job.id).status == GarmentStatus.DONE
     assert not try_on.process_next_try_on(session, storage)
     assert len(calls) == 1
+
+
+def test_garment_edited_before_processing_still_gets_image_results(session, storage):
+    garment = create_garment(session, storage, photo_bytes())
+    correct_garment(session, garment, GarmentAttributes(category="dress", main_color="red", pattern="dotted"))
+    assert next_pending(session) == garment
+
+    process_garment(session, storage, garment, FakeBackgroundRemover(), FakeRecognizer(), FakeEmbedder())
+    assert garment.category == "dress"
+    assert garment.status == GarmentStatus.DONE
+    assert Path(garment.cutout_path).exists()
+    assert garment.embedding is not None
+    assert next_pending(session) is None
+
+
+def test_worker_tries_a_broken_edited_garment_only_once(session, storage, monkeypatch):
+    garment = create_garment(session, storage, photo_bytes())
+    correct_garment(session, garment, GarmentAttributes(category="dress", main_color="red", pattern="dotted"))
+    stop = Event()
+    attempts = []
+
+    class CountingRemover:
+        def rem_background(self, image):
+            attempts.append(1)
+            if len(attempts) > 1:
+                stop.set()
+            raise RuntimeError("model failed")
+
+    # The worker only waits when it finds no more work.
+    monkeypatch.setattr(stop, "wait", lambda seconds: stop.set())
+    run_worker(session.get_bind(), storage, CountingRemover(), FakeRecognizer(), FakeEmbedder(), stop)
+    session.refresh(garment)
+    assert len(attempts) == 1
+    assert garment.status == GarmentStatus.DONE
+    assert garment.category == "dress"

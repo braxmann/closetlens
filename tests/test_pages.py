@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from wardrobe.api.dependencies import get_embedder
 from wardrobe.api.main import app, get_session, get_storage
@@ -150,3 +150,30 @@ def test_model_free_mode_rejects_try_on(client, monkeypatch):
     monkeypatch.setenv("CLOSETLENS_MODELS", "0")
     assert client.post("/try-on", data={"ids": "1"}).status_code == 503
     assert "Lokal anprobieren" not in client.get("/outfits").text
+
+
+def test_try_on_without_a_photo_uses_the_demo_photo(client, tmp_path, monkeypatch):
+    from wardrobe.services import try_on
+    from wardrobe.storage.database import GarmentStatus, TryOnJob
+    picture = tmp_path / "demo.png"
+    Image.new("RGB", (4, 4)).save(picture)
+    (tmp_path / "model.safetensors").touch()
+    monkeypatch.setenv("CLOSETLENS_MODELS", "1")
+    monkeypatch.setattr(try_on, "PYTHON", picture)
+    monkeypatch.setattr(try_on, "WEIGHTS", tmp_path)
+    monkeypatch.setattr(try_on, "EXAMPLE", picture)
+    with Session(client.engine) as session:
+        session.add(Garment(id=1, category="shirt", photo_path="x", cutout_path=str(picture), status=GarmentStatus.DONE))
+        session.commit()
+    # Written by hand: the test client leaves out empty file fields, a browser sends them like this.
+    body = (
+        '--X\r\nContent-Disposition: form-data; name="ids"\r\n\r\n1\r\n'
+        '--X\r\nContent-Disposition: form-data; name="portrait"; filename=""\r\n'
+        'Content-Type: application/octet-stream\r\n\r\n\r\n--X--\r\n'
+    )
+    response = client.post("/try-on", content=body, follow_redirects=False,
+                           headers={"content-type": "multipart/form-data; boundary=X"})
+    assert response.status_code == 303
+    with Session(client.engine) as session:
+        job = session.exec(select(TryOnJob)).one()
+    assert (tmp_path / "try_on" / job.id / "person.jpg").is_file()

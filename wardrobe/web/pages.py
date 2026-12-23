@@ -204,6 +204,9 @@ def start_try_on(
     if len(ids) > 4 or len(ids) != len(set(ids)):
         raise HTTPException(422, "Ungültige Teileauswahl.")
     garments = [find_garment(session, key) for key in ids]
+    # Browsers send an empty file field as an upload without a file name.
+    if portrait is not None and not portrait.filename:
+        portrait = None
     if portrait is None and not try_on.EXAMPLE.is_file():
         raise HTTPException(422, "Bitte ein Personenfoto auswählen.")
     try:

@@ -26,14 +26,18 @@ def process_garment(session, storage, garment, remover, recognizer, embedder) ->
         row.where(Garment.status == GarmentStatus.PENDING).values(status=GarmentStatus.PROCESSING)
     )
     session.commit()
-    if claim.rowcount == 0:
-        return
+    # Edited by hand before its turn: the attributes are final, but the image results are still missing.
+    edited = claim.rowcount == 0
+    if edited:
+        session.refresh(garment)
+        if garment.status != GarmentStatus.DONE or garment.cutout_path is not None:
+            return
 
     processing = row.where(Garment.status == GarmentStatus.PROCESSING)
     try:
         with Image.open(garment.photo_path) as image:
             cutout = remover.rem_background(image)
-            attributes = recognizer.recognize_attributes(cutout)
+            attributes = None if edited else recognizer.recognize_attributes(cutout)
             embedding = embedder.embed_images([cutout])[0]
             path = storage.save_cutout(cutout)
 
@@ -43,7 +47,8 @@ def process_garment(session, storage, garment, remover, recognizer, embedder) ->
             embedding_model=embedder.name,
             cutout_path=str(path),
         ))
-        session.execute(processing.values(**attributes.model_dump(), status=GarmentStatus.DONE))
+        if attributes is not None:
+            session.execute(processing.values(**attributes.model_dump(), status=GarmentStatus.DONE))
         session.commit()
     except Exception:
         logger.exception("Processing failed for garment %s", garment_id)
