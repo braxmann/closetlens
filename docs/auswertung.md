@@ -184,3 +184,22 @@ python -m scripts.distill --alpha 0.7 --run mobilenet-distill      # Schüler mi
 python -m scripts.benchmark [--models mobilenet-distill ...]       # Größe, Zeit, Genauigkeit -> m7_benchmark.csv
 python -m scripts.plot_m7                                          # docs/m7_curve.png
 ```
+
+## Eigene Handyfotos
+
+Noch nicht gemessen. Das Werkzeug dafür ist [phone_photos.py](../scripts/phone_photos.py), es stellt die Fotos wie die App
+frei und rechnet mit denselben Kennzahlen wie oben.
+
+1. Ein JPEG pro Kleidungsstück nach `data/phone/photos/` legen. Mehrere Fotos desselben Teils würden das Intervall zu
+   schmal machen.
+2. `python -m scripts.phone_photos labels` ausführen und `data/phone/labels.csv` ausfüllen, bevor eine Antwort der
+   Modelle zu sehen war. Was unklar ist, bleibt leer.
+3. Erkennen lassen und auswerten:
+
+```bash
+python -m scripts.phone_photos run --run finetuned --recognizer finetuned:marqo-last2-ls
+python -m scripts.phone_photos report --run finetuned
+```
+
+Zum Vergleich gehen auch `zero-shot`, `probe` und `ollama`. Mit `--raw` entfällt das Freistellen. Das Modell wird mit
+diesen Fotos nur gemessen und nicht nachträglich darauf angepasst.

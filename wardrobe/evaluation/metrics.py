@@ -62,7 +62,9 @@ def summary(joined: pd.DataFrame) -> pd.DataFrame:
             "ci_low": low,
             "ci_high": high,
             # Only over the true classes: answering e.g. "other" lowers the recall of the true class.
-            "macro_f1": f1_score(answered["label"], answered["prediction"], labels=labels, average="macro", zero_division=0),
+            "macro_f1": f1_score(
+                answered["label"], answered["prediction"], labels=labels, average="macro", zero_division=0,
+            ) if len(answered) else math.nan,
         })
     return pd.DataFrame(rows).set_index("attribute")
 
