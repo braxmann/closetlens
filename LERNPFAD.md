@@ -158,7 +158,7 @@ Nur `app.css` und die Templates haben sich geändert; Routen und htmx-Logik sind
 Macro-F1, Konfusionsmatrix.
 **Fertig, wenn:** Es eine Tabelle mit der VLM-Genauigkeit pro Attribut gibt. Sie ist die Messlatte für alles Weitere.
 
-**Erledigt (Nov 2026).** Ergebnisse und Methodik im [README](README.md#auswertung-m4). Was dabei aufgefallen ist:
+**Erledigt (Nov 2026).** Ergebnisse und Methodik in der [Auswertung](docs/auswertung.md#auswertung-m4). Was dabei aufgefallen ist:
 - T-Shirt → „shirt“ (55 %): zu gut zwei Dritteln Polos (Definitionsfrage), der Rest echte Modellfehler.
 - „multicolor“ als Ausweichantwort (Präzision 0,24), Braun mit nur 40 % Recall.
 - formality: Das VLM antwortet in 88 % der Fälle `null`.
@@ -198,7 +198,7 @@ Ergebnisse knapp sind.
 - **Speicherung:** keine Vektordatenbank, ein numpy-Array reicht (30.000 × 768 ≈ 90 MB, Suche = ein Matrixprodukt).
 
 **Teil 1 erledigt (Nov 2026): Zero-Shot.** `OpenClipEmbedder` und `ZeroShotAttributeRecognizer` gebaut, Ergebnisse im
-[README](README.md#zero-shot-mit-embeddings-m5). Was dabei aufgefallen ist:
+[Auswertung](docs/auswertung.md#zero-shot-mit-embeddings-m5). Was dabei aufgefallen ist:
 - Zero-Shot schlägt das VLM bei category (93 % gegen 86 %) und main_color (75 % gegen 67 %), bei etwa 100-facher Geschwindigkeit.
 - Marqo und SigLIP2 liegen gleichauf. Marqo ist dreimal schneller und wird deshalb der Standard.
 - Die Formulierung der Klassentexte zählt: „a photo of a t-shirt“ und „a photo of a shirt“ liegen im Textraum fast
@@ -274,7 +274,7 @@ Mixed Precision (float16), Augmentation nur Zuschnitt + Spiegeln (keine Farbänd
   Die Genauigkeit liegt aber gleichauf mit den anderen.
 
 **Teil 3 erledigt (Nov 2026): Vergleich auf dem Testset** – damit ist M6 laut „Fertig, wenn“ erledigt.
-Ergebnis im [README](README.md#eigener-klassifikator-m6). Kurz: Probe und Feintuning schlagen VLM und Zero-Shot klar bei
+Ergebnis in der [Auswertung](docs/auswertung.md#eigener-klassifikator-m6). Kurz: Probe und Feintuning schlagen VLM und Zero-Shot klar bei
 category (96 % gegen 86 / 93 %) und formality, bei main_color nur knapp (76–77 % gegen 75 %). Feintuning gegen Probe ist
 nur bei formality ein gesicherter Unterschied. Vom Validierungs- zum Testset fallen alle ab, die trainierten bei der
 Farbe am stärksten: Was man auf einem Set auswählt, misst man dort zu gut.
@@ -294,7 +294,7 @@ mehr unterstützt), um zu sehen, was `compile()`/`fit()` einem abnehmen.
 **Neu:** Quantisierung (z. B. int8 mit ONNX Runtime), Distillation (das VLM als Lehrer).
 **Fertig, wenn:** Eine Tabelle oder Kurve zeigt, was dich jedes eingesparte MB an Genauigkeit kostet.
 
-**Stand (Nov 2026): fast fertig.** Tabelle und Kurve im [README](README.md#verkleinern-m7). Was dabei aufgefallen ist:
+**Stand (Nov 2026): fast fertig.** Tabelle und Kurve in der [Auswertung](docs/auswertung.md#verkleinern-m7). Was dabei aufgefallen ist:
 - **Lehrer ist nicht das VLM**, sondern Marqo + Linear Probe: Seit M6 ist das deutlich besser als das VLM, und seine
   Logits kommen in Sekunden aus den gecachten Features.
 - **Größe passt zur Rechnung:** 93 M Parameter × 4 / 2 / 1 Byte = 372 / 186 / ~95 MB.
