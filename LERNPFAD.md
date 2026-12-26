@@ -48,7 +48,7 @@ Die [Reviews vom 18. Dezember](docs/meilenstein-reviews.md) enthalten den aktuel
 | | **M7** Verkleinern | Genauigkeit vs. Größe vs. Latenz |
 | | **M8** Outfits + Auswertungen | Drei Outfitvorschläge und Trageprotokoll |
 | 3 2D-Anprobe | **M9** Try-on auf meinem Foto | Outfitformular und Warteschlange vorhanden, Bildabnahme offen |
-| | **M9b** Browser-Erweiterung für Vinted | Größenprüfung vorhanden, Test auf echten Seiten und Anprobe-Bild offen |
+| | **M9b** Browser-Erweiterung für Vinted | Größenprüfung vorhanden, Anprobe-Bild offen |
 | 4 3D-Anprobe | **M10** Schnittmuster aus Maßen | T-Shirt-Schnittmuster aus meinen Maßen (Mac) |
 | | **M11** Drapieren | das T-Shirt in 3D simuliert (PC) |
 | | **M12** Mein Körper | SMPL-X und Anny an meine Maßband-Werte angepasst und verglichen, T-Shirt darauf |
@@ -339,10 +339,11 @@ Quellen: Maße in cm aus der Beschreibung, gleiche Marke, Etikett.
   Annahme, wie viel Luft das Teil haben soll.
 - **Auf Vinted gibt es jedes Teil nur einmal.** Die Frage ist deshalb „passt mir dieses?“ und nicht „welche Größe nehme ich?“.
 - **Läuft ohne Server:** Der PC muss nicht an sein, und das Profil bleibt im Browser.
+- **Das Größenfeld reicht nicht:** Eine echte Jeans stand als „S“ drin, „W30 L36“ nur im Titel. Titel und Beschreibung zählen deshalb mit.
 - **Rechte:** `activeTab` erlaubt nur die Seite, auf der ich klicke. Die Erweiterung ruft Vinted nicht selbst ab.
 
 **Noch offen:**
-1. Auf echten Vinted-Seiten prüfen, bisher nur mit nachgebauten getestet.
+1. Im Alltag prüfen. Bisher an zwei echten Artikeln (beides Jeans) und drei nachgebauten Seiten getestet.
 2. Die Faustregeln (4 cm flach pro Größe, 2 cm am Bund) an eigenen Käufen prüfen.
 3. Anprobe-Bild: Artikelfoto und mein Foto an den PC schicken. Braucht zuerst den echten FASHN-Lauf aus M9.
 

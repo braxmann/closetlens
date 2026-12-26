@@ -86,6 +86,25 @@ export function parseSize(text, group) {
   };
 }
 
+/**
+ * Vinted often lists jeans as "S" while the seller wrote "W30 L36" into the title. Adds that to the size: "S W30 L36".
+ * The title wins over the description. Several different sizes in one text are ambiguous and change nothing.
+ */
+export function completeSize({ size, group, department }, title, description) {
+  if (group !== "bottoms" || parseSize(size, group).inches) return size;
+  for (const text of [title, description]) {
+    const found = [...text.matchAll(/(?<![\p{L}\d])W\s?:?\s?(\d{2})(?!\d)(?:[\s/,x|-]{0,3}L\s?:?\s?(\d{2})(?!\d))?/giu)];
+    // "30/36" is waist and length for men. For women "36/38" is a double size.
+    if (department === "men") found.push(...text.matchAll(/(?<![\d/.,])(\d{2})\s?\/\s?(\d{2})(?![\d/.,])/g));
+    const sizes = new Set(found
+      .filter(([, waist, legs]) => waist >= 24 && waist <= 46 && (!legs || (legs >= 26 && legs <= 38)))
+      .map(([, waist, legs]) => `W${waist}${legs ? ` L${legs}` : ""}`));
+    if (sizes.size === 1) return `${size} ${[...sizes][0]}`.trim();
+    if (sizes.size > 1) return size;
+  }
+  return size;
+}
+
 const MEASURE_WORDS = {
   width: "brustbreite|brustweite|brustumfang|brust|achselbreite|achsel (?:zu|bis) achsel|breite|pit to pit|pit 2 pit|p2p|ptp|chest|bust|width|aisselle à aisselle|largeur|poitrine",
   waist: "bundbreite|bundweite|bund|taillenweite|taillenumfang|taille|waist|tour de taille",
@@ -200,7 +219,8 @@ export function assess(item, pieces) {
   const sameBrandSteps = compare(brandPieces);
   const compared = sameBrandSteps.length ? sameBrandSteps : compare(sameDepartment);
   if (!compared.length) {
-    return unknown(`„${item.size}“ lässt sich nicht mit deinen Größen vergleichen (${sameDepartment.map(name).join(", ")}).`);
+    const ask = MEASURES[main] ? ` Frag nach der ${MEASURES[main]}${item.group === "bottoms" ? " oder nach W und L" : ""}.` : "";
+    return unknown(`„${item.size}“ lässt sich nicht mit deinen Größen vergleichen (${sameDepartment.map(name).join(", ")}).${ask}`);
   }
   const reasons = [`Größe ${item.size}. Dir passt: ${compared.map(({ piece }) => name(piece)).join(", ")}.`];
   if (item.measures[main]) {

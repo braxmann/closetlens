@@ -5,6 +5,7 @@ const form = document.querySelector("form");
 const list = document.querySelector("#pieces");
 
 function showMeasures() {
+  document.querySelector("#measure-hint").hidden = !GROUP_MEASURES[form.group.value].length;
   for (const field of form.querySelectorAll("[data-measure]")) {
     field.hidden = !GROUP_MEASURES[form.group.value].includes(field.dataset.measure);
   }

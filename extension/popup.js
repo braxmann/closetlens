@@ -1,4 +1,4 @@
-import { assess, DEPARTMENTS, detectDepartment, detectGroup, GROUPS, parseMeasures } from "./sizing.js";
+import { assess, completeSize, DEPARTMENTS, detectDepartment, detectGroup, GROUPS, parseMeasures } from "./sizing.js";
 import { readPage } from "./page.js";
 import { fillSelect, loadPieces, savePieces } from "./profile.js";
 
@@ -57,9 +57,9 @@ async function start() {
 
   $("#title").textContent = page.title;
   form.brand.value = page.brand;
-  form.size.value = page.size;
   form.group.value = detectGroup(page.breadcrumbs, page.title);
   form.department.value = detectDepartment(page.breadcrumbs, page.title);
+  form.size.value = completeSize({ ...readForm(), size: page.size }, page.title, page.description);
   measures = parseMeasures(page.description);
   $("#item").hidden = false;
   form.addEventListener("input", showResult);

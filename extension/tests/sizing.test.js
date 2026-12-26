@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { assess, detectDepartment, detectGroup, parseMeasures, parseSize } from "../sizing.js";
+import { assess, completeSize, detectDepartment, detectGroup, parseMeasures, parseSize } from "../sizing.js";
 
 const piece = (size, extra = {}) => ({ group: "tops", department: "men", brand: "H&M", size, measures: {}, ...extra });
 const item = (size, extra = {}) => ({ group: "tops", department: "men", brand: "Zara", size, measures: {}, ...extra });
@@ -20,6 +20,22 @@ test("letter sizes are in order", () => {
   const order = ["3XS", "XXS", "XS", "S", "M", "L", "XL", "2XL", "XXXL", "4XL"];
   assert.deepEqual(order.map((size) => parseSize(size, "tops").letter), [-4, -3, -2, -1, 0, 1, 2, 3, 4, 5]);
   assert.equal(parseSize("xxl", "tops").letter, parseSize("2XL", "tops").letter);
+});
+
+test("W and L from the title complete a letter size", () => {
+  const complete = (title, description = "", extra = {}) =>
+    completeSize({ size: "S", group: "bottoms", department: "men", ...extra }, title, description);
+  assert.equal(complete("Levi’s 501 Jeans – W30 L36"), "S W30 L36");
+  assert.equal(complete("Jeans w30/l36"), "S W30 L36");
+  assert.equal(complete("Jeans 30/36"), "S W30 L36");
+  assert.equal(complete("Jeans", "Größe W 30, passt gut"), "S W30");
+  assert.equal(complete("Jeans W30", "Ich trage sonst W32"), "S W30");
+  assert.equal(complete("Jeans", "W30 oder W32, ich weiß es nicht"), "S");
+  assert.equal(complete("Jeans 36/38", "", { department: "women" }), "S");
+  assert.equal(complete("Jeans 501 vom 12/24"), "S");
+  assert.equal(complete("Jeans W30", "", { size: "W32" }), "W32");
+  assert.equal(complete("Hemd W30", "", { group: "tops" }), "S");
+  assert.deepEqual(parseSize("S W30 L36", "bottoms"), { inches: 30, legs: 36, number: null, letter: -1 });
 });
 
 test("group and department come from the breadcrumb, then the title", () => {
