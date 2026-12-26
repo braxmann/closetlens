@@ -26,8 +26,9 @@ test("picture, words and brand make the match", () => {
   assert.equal(matchScore(offer("Detroit Jacket"), wanted), 1);
   assert.ok(matchScore(offer("Detroit Jacket", 120, { brand: "Zara" }), wanted) < 0.4);
   assert.ok(matchScore(offer("Carhartt Detroit Jacket", 120, { brand: "" }), wanted) > 0.8);
-  const same = matchScore(offer("Jacke", 1, { similarity: 0.92 }), wanted);
-  const different = matchScore(offer("Jacke", 1, { similarity: 0.63 }), wanted);
+  const photo = { ...wanted, photo: true };
+  const same = matchScore(offer("Jacke", 1, { similarity: 0.92 }), photo);
+  const different = matchScore(offer("Jacke", 1, { similarity: 0.63 }), photo);
   assert.ok(same > 0.8 && different < 0.3, "another jacket is not the same jacket");
 });
 
@@ -43,7 +44,8 @@ test("the probability starts at the prior and moves with the signs", () => {
   near(fake(30, { reviews: 0, rating: null, photos: 1 }), 0.769); // * 2.5 * 1.5
   near(fake(110, { reviews: 200 }), 0.053); // * 0.5
   near(fake(3, null, 12), 0.02); // cheap clothes are not worth faking
-  near(fake(30, null, null), 0.02); // without a typical price there is no price sign
+  near(fake(30, null, null), 0.05); // without a typical price nobody knows whether 30 € is suspicious
+  near(fake(120, null, null), 0.1); // but an expensive item is still worth faking
 });
 
 test("the text counts, a denial does not", () => {
@@ -56,6 +58,12 @@ test("the text counts, a denial does not", () => {
   near(text("Leider keine Rechnung mehr"), 0.1);
   near(text("Der Karton ist nicht original"), 0.308);
   near(text("Bin mir nicht sicher, ob sie original ist"), 0.471);
+  near(text("Keine Garantie für die Echtheit"), 0.471);
+  for (const harmless of [
+    "Keine Imitation", "Kein Fake oder Replika", "Keine Kopie, kein Fake", "Privatverkauf, keine Garantie, original Carhartt",
+    "Leider kein Original Karton dabei", "Keine Originalverpackung",
+  ]) near(text(harmless), 0.1);
+  near(text("Kopie des Kassenbons liegt bei"), 0.0625);
 });
 
 test("unreadable reviews are said, not guessed", () => {
@@ -95,7 +103,7 @@ test("the next round learns brand and words from the most similar pictures", () 
     ...["Detroit Jacket Carhartt", "Carhartt WIP Detroit braun", "Detroit Jacke", "Carhartt Detroit"].map((t) => offer(t, 120, { similarity: 0.88 })),
     ...Array.from({ length: 10 }, (_, i) => offer(`Jacke braun ${i}00`, 30, { brand: "Zara", similarity: 0.55 })),
   ];
-  const next = nextSearch(items, { text: "jacke braun", brand: "" }, ["jacke braun"]);
+  const next = nextSearch(items, { text: "jacke braun", brand: "", photo: true }, ["jacke braun"]);
   assert.equal(next.brand, "Carhartt");
   assert.match(next.query, /^Carhartt detroit/);
   assert.match(next.reason, /Carhartt/);
@@ -107,7 +115,7 @@ test("other brands among the best do not add words", () => {
     ...Array.from({ length: 4 }, (_, i) => offer(`Pullover grau ${i}00`, 20, { brand: "H&M", similarity: 0.84 })),
     ...Array.from({ length: 20 }, (_, i) => offer(`Schuhe ${i}00`, 20, { brand: "Clarks", similarity: 0.5 })),
   ];
-  const next = nextSearch(items, { text: "hemd rot", brand: "" }, ["hemd rot"]);
+  const next = nextSearch(items, { text: "hemd rot", brand: "", photo: true }, ["hemd rot"]);
   assert.equal(next.brand, "Pendleton");
   assert.ok(!/pullover|grau/.test(next.query), next.query);
 });
@@ -121,5 +129,38 @@ test("searches are never repeated and end at some point", () => {
     used.push(next.query);
   }
   assert.ok(used.length > 1 && used.length < 8, used.join(" | "));
-  assert.equal(nextSearch([], wanted, []), null);
+});
+
+test("an offer nobody looked at does not beat the same garment", () => {
+  const look = { text: "jacke schwarz", brand: "", photo: true };
+  const [first] = rank([offer("Jacke schwarz", 50), offer("Jacke schwarz", 60, { similarity: 0.85 })], look);
+  assert.equal(first.price, 60);
+  assert.equal(nextSearch(Array.from({ length: 30 }, (_, i) => offer("Detroit Jacke", 100 + i)), look, ["jacke schwarz"]).brand, "",
+    "and it teaches nothing");
+});
+
+test("a maximum price does not make cheap offers look normal", () => {
+  const cheap = Array.from({ length: 10 }, (_, i) => offer("Detroit Jacket", 30 + i, { limited: true }));
+  assert.equal(typicalPrice([...market, ...cheap], wanted), 122.5);
+  assert.equal(typicalPrice(cheap, wanted), null);
+});
+
+test("brands made of single letters are compared too", () => {
+  const look = { text: "jacke schwarz", brand: "H&M" };
+  assert.ok(matchScore(offer("Jacke schwarz", 9, { brand: "Zara" }), look) < 0.4);
+  assert.ok(matchScore(offer("H&M Jacke schwarz", 9, { brand: "" }), look) > 0.8);
+  assert.equal(matchScore(offer("Jacke schwarz", 9, { brand: "h&m" }), look), 1);
+});
+
+test("a t-shirt is not translated as a dress shirt", () => {
+  assert.deepEqual(words("T-Shirts schwarz"), ["t-shirt", "schwarz"]);
+  const items = Array.from({ length: 12 }, (_, i) => offer("T-Shirt schwarz", 10 + i, { brand: `Marke ${i}` }));
+  const used = ["t-shirt schwarz"];
+  for (let next = nextSearch(items, { text: used[0], brand: "" }, used); next; next = nextSearch(items, { text: used[0], brand: "" }, used)) used.push(next.query);
+  assert.ok(!used.some((query) => /hemd|chemise/.test(query)), used.join(" | "));
+});
+
+test("a search with few results is widened", () => {
+  const next = nextSearch([], { text: "detroit jacket braun gefüttert", brand: "Carhartt" }, ["Carhartt detroit jacket braun gefüttert"]);
+  assert.equal(next.query, "Carhartt detroit jacket braun");
 });

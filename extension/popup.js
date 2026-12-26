@@ -1,6 +1,6 @@
 import { assess, completeSize, DEPARTMENTS, detectDepartment, detectGroup, GROUPS, parseMeasures } from "./sizing.js";
 import { readPage } from "./page.js";
-import { fillSelect, loadPieces, savePieces } from "./profile.js";
+import { addPiece, fillSelect, loadPieces } from "./profile.js";
 
 const VERDICTS = {
   fits: "Passt wahrscheinlich", small: "Eher zu klein", large: "Eher zu groß",
@@ -44,6 +44,8 @@ async function start() {
   const openFinder = () => chrome.tabs.create({ url: chrome.runtime.getURL("finder/finder.html") });
   $("#finder").addEventListener("click", openFinder);
   pieces = await loadPieces();
+  if (!pieces.length) $("#setup").hidden = false;
+  $("#setup").addEventListener("click", () => chrome.runtime.openOptionsPage());
 
   let page;
   try {
@@ -66,8 +68,8 @@ async function start() {
   $("#item").hidden = false;
   form.addEventListener("input", showResult);
   $("#remember").addEventListener("click", async () => {
-    pieces = [...(await loadPieces()), readForm()];
-    await savePieces(pieces);
+    await addPiece(readForm());
+    pieces = await loadPieces();
     showResult();
     $("#remember").disabled = true;
     $("#remember").textContent = "Gemerkt";

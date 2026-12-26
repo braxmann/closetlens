@@ -122,3 +122,35 @@ test("no guess without a basis", () => {
   assert.equal(verdict(item("W32"), [piece("M")]), "unknown");
   assert.match(assess(item("", { brand: "h&m" }), [piece("M")]).reasons[0], /Dir passt: H&M M/);
 });
+
+test("a word for circumference always means all the way around", () => {
+  assert.deepEqual(parseMeasures("Taillenumfang 60 cm"), { waist: 30 });
+  assert.deepEqual(parseMeasures("Brustumfang 74 cm"), { width: 37 });
+});
+
+test("shoulders and hem are no chest width, and later matches still count", () => {
+  assert.deepEqual(parseMeasures("Breite Schultern 45 cm, Brust 52 cm"), { width: 52 });
+  assert.deepEqual(parseMeasures("Breite unten 50 cm"), {});
+  assert.deepEqual(parseMeasures("Breite 48 cm am Saum, Achsel zu Achsel 55 cm"), { width: 55 });
+});
+
+test("the German word in is no inch", () => {
+  assert.deepEqual(parseMeasures("Maße in cm: Breite 52 in Achselhöhe, Länge 70"), { width: 52, length: 70 });
+  assert.deepEqual(parseMeasures("Breite 52 in Achselhöhe"), {});
+  assert.deepEqual(parseMeasures("chest 21 in, length 27 in"), { width: 53.3, length: 68.6 });
+});
+
+test("British shoe sizes are not read as European ones", () => {
+  assert.equal(parseSize("UK 10 / EU 44", "shoes").shoe, 44);
+  assert.equal(parseSize("UK 10", "shoes").shoe, null);
+  assert.equal(parseSize("44", "shoes").shoe, 44);
+});
+
+test("an unknown department is said", () => {
+  const result = assess(item("M", { department: "" }), [piece("M")]);
+  assert.equal(result.verdict, "fits");
+  assert.equal(result.assumed, "men");
+  assert.match(result.reasons.join(" "), /nur, wenn es ein Herrenteil/);
+  assert.equal(assess(item("M"), [piece("M")]).assumed, "");
+  assert.equal(verdict(item("43", { group: "shoes", department: "women" }), [piece("43", { group: "shoes" })]), "fits");
+});

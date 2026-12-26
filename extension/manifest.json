@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ClosetLens für Vinted",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Passt mir das? Und wo gibt es das auf Vinted am besten?",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -10,8 +10,12 @@
     "storage"
   ],
   "action": {
-    "default_title": "Passt mir das?",
-    "default_popup": "popup.html"
+    "default_title": "ClosetLens: Passt mir das?",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png"
+    }
   },
   "options_page": "profile.html",
   "commands": {
@@ -32,5 +36,15 @@
   },
   "cross_origin_opener_policy": {
     "value": "same-origin"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
   }
 }

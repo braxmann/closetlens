@@ -68,8 +68,10 @@ function letterIndex(letters) {
 /** "M / 38 / 10" -> {letter: 0, number: 38}, "W32 L34" -> {inches: 32, legs: 34}. Missing parts are null. */
 export function parseSize(text, group) {
   if (group === "shoes") {
-    const number = text.match(/\d{2}(?:[.,]\d)?/);
-    return { shoe: number ? toNumber(number[0]) : null };
+    const european = text.match(/(?<!\p{L})EUR?\s?:?\s?(\d{2}(?:[.,]\d)?)/iu)?.[1];
+    // "UK 10" is not a small shoe, so only numbers that exist as European sizes count.
+    const numbers = (text.match(/(?<![\d.,])\d{2}(?:[.,]\d)?(?!\d)/g) ?? []).map(toNumber).filter((n) => n >= 30 && n <= 52);
+    return { shoe: european ? toNumber(european) : numbers[0] ?? null };
   }
   const inches = text.match(/(?<!\p{L})W\s?(\d{2})(?!\d)/iu);
   const legs = text.match(/(?<!\p{L})L\s?(\d{2})(?!\d)/iu);
@@ -105,29 +107,42 @@ export function completeSize({ size, group, department }, title, description) {
   return size;
 }
 
-const MEASURE_WORDS = {
-  width: "brustbreite|brustweite|brustumfang|brust|achselbreite|achsel (?:zu|bis) achsel|breite|pit to pit|pit 2 pit|p2p|ptp|chest|bust|width|aisselle à aisselle|largeur|poitrine",
-  waist: "bundbreite|bundweite|bund|taillenweite|taillenumfang|taille|waist|tour de taille",
-  length: "gesamtlänge|rückenlänge|länge|length|longueur",
-  inseam: "innenbeinlänge|innenbein|schrittlänge|inseam|entrejambe",
-};
+// "Breite Schultern 45 cm" is no chest width.
+const OTHER_PART = "schulter|ärmel|saum|unten|bund|hüft|bein|shoulder|sleeve|hem|épaule|manche|bas";
+// [measure, words, measured all the way around?], the most specific words of a measure first.
+const MEASURE_WORDS = [
+  ["width", "brustumfang|oberweite|tour de poitrine", true],
+  ["width", "achsel (?:zu|bis) achsel|achselbreite|pit to pit|pit 2 pit|p2p|ptp|aisselle à aisselle", false],
+  ["width", "brustbreite|brustweite|brust|chest|bust|poitrine", false],
+  ["width", `(?:breite|width|largeur)(?![^\\d\\n,;]{0,30}(?:${OTHER_PART}))`, false],
+  ["waist", "taillenumfang|bundumfang|tour de taille", true],
+  ["waist", "bundbreite|bundweite|bund|taillenweite|taille|waist", false],
+  ["length", "gesamtlänge|rückenlänge|länge|length|longueur", false],
+  ["inseam", "innenbeinlänge|innenbein|schrittlänge|inseam|entrejambe", false],
+];
 const PLAUSIBLE = { width: [25, 75], waist: [25, 60], length: [30, 160], inseam: [40, 100] };
 
 /** Flat measurements in cm that a seller wrote into the description, such as "Brustbreite: 52 cm". */
 export function parseMeasures(text) {
   const measures = {};
   // "Maße in cm: Brust 52, Länge 70" names the unit once. Otherwise it is required: "Taille 38" is a French size.
-  const unit = /(?<!\p{L})in cm(?!\p{L})/iu.test(text) ? "(cm|inch(?:es)?|in|\")?" : "(cm|inch(?:es)?|in|\")";
-  for (const [name, words] of Object.entries(MEASURE_WORDS)) {
-    // The gap may hold "(Achsel zu Achsel): ca." but no comma or line break, which start the next statement.
-    const match = text.match(new RegExp(`(?<!\\p{L})(?:${words})(?!\\p{L})[^\\d\\n,;]{0,30}(\\d{2,3}(?:[.,]\\d+)?)\\s*${unit}(?!\\p{L})`, "iu"));
-    if (!match) continue;
-    let value = toNumber(match[1]);
-    if (match[2] && !/cm/i.test(match[2])) value *= 2.54;
+  // A bare "in" is an inch only at the end of a statement, because "52 in Achselhöhe" is German.
+  const unit = /(?<!\p{L})in cm(?!\p{L})/iu.test(text) ? "(cm)?" : "(cm|inch(?:es)?|\"|in(?=\\s*(?:$|[.,;:)/x\\n])))";
+  for (const [name, names, around] of MEASURE_WORDS) {
+    if (measures[name]) continue;
     const [low, high] = PLAUSIBLE[name];
-    // Too wide for a garment lying flat, so the seller measured all the way around.
-    if ((name === "width" || name === "waist") && value > high) value /= 2;
-    if (value >= low && value <= high) measures[name] = Math.round(value * 10) / 10;
+    // The gap may hold "(Achsel zu Achsel): ca." but no comma or line break, which start the next statement.
+    const pattern = new RegExp(`(?<!\\p{L})(?:${names})(?!\\p{L})[^\\d\\n,;]{0,30}(\\d{2,3}(?:[.,]\\d+)?)(?!\\d)\\s*${unit}(?!\\p{L})`, "giu");
+    for (const match of text.matchAll(pattern)) {
+      let value = toNumber(match[1]);
+      if (match[2] && !/cm/i.test(match[2])) value *= 2.54;
+      // Too wide for a garment lying flat, so the seller measured all the way around without saying so.
+      if (around || ((name === "width" || name === "waist") && value > high)) value /= 2;
+      if (value >= low && value <= high) {
+        measures[name] = Math.round(value * 10) / 10;
+        break;
+      }
+    }
   }
   return measures;
 }
@@ -137,7 +152,7 @@ export const sameBrand = (a, b) => {
   return plain(a) !== "" && plain(a) === plain(b);
 };
 const cm = (value) => `${String(Math.round(value * 10) / 10).replace(".", ",")} cm`;
-const name = (piece) => `${piece.brand || "ohne Marke"} ${piece.size}`.trim();
+const name = (piece) => [piece.brand, piece.size].filter(Boolean).join(" ");
 
 /** The step closest to zero. With M at one brand and L at another, everything from M to L counts as fitting. */
 function closest(steps) {
@@ -180,15 +195,18 @@ function lengthRemark(item, pieces) {
 
 /**
  * Compare an item {brand, size, group, department, measures} with pieces that fit, which have the same fields.
- * Returns {verdict, basis, reasons}; basis says what the verdict rests on: measures, brand, label or none.
+ * Returns {verdict, basis, reasons, assumed}; basis says what the verdict rests on: measures, brand, label or none.
+ * assumed is the department of the pieces if the one of the item is unknown. The verdict only holds if it is the same.
  */
 export function assess(item, pieces) {
-  const unknown = (reason) => ({ verdict: "unknown", basis: "none", reasons: [reason] });
+  const unknown = (reason) => ({ verdict: "unknown", basis: "none", reasons: [reason], assumed: "" });
   if (!item.group) return unknown("Wähle oben aus, was für ein Teil es ist.");
   const label = GROUPS[item.group];
   // A women's M is smaller than a men's M, so labels are only compared within one department.
   const inGroup = pieces.filter((piece) => piece.group === item.group);
-  const sameDepartment = inGroup.filter((piece) => !item.department || piece.department === item.department);
+  // European shoe sizes are the length of the foot, so there it does not matter.
+  const anyDepartment = !item.department || (item.group === "shoes" && item.department !== "kids");
+  const sameDepartment = inGroup.filter((piece) => anyDepartment || piece.department === item.department);
 
   const main = GROUP_MEASURES[item.group][0];
   // Centimetres mean the same everywhere, so here the department does not matter.
@@ -199,7 +217,7 @@ export function assess(item, pieces) {
     const compared = difference === 0 ? "wie bei deinen Teilen"
       : `${cm(Math.abs(difference))} ${difference < 0 ? "schmaler" : "breiter"} als dein nächstes Teil`;
     return {
-      verdict: toVerdict(difference / STEP[main]), basis: "measures",
+      verdict: toVerdict(difference / STEP[main]), basis: "measures", assumed: "",
       reasons: [`${MEASURES[main]}: ${cm(item.measures[main])}, ${compared}.`, ...lengthRemark(item, measured)],
     };
   }
@@ -226,7 +244,11 @@ export function assess(item, pieces) {
   if (item.measures[main]) {
     reasons.push(`${MEASURES[main]} laut Beschreibung: ${cm(item.measures[main])}. Miss ein eigenes Teil, dann vergleiche ich genauer.`);
   }
+  const departments = new Set(compared.map(({ piece }) => piece.department));
+  const assumed = !item.department && item.group !== "shoes" && departments.size === 1 ? [...departments][0] : "";
+  if (assumed) reasons.push(`Gilt nur, wenn es ein ${DEPARTMENTS[assumed]}teil ist. Das steht nicht dabei.`);
   return {
+    assumed,
     verdict: toVerdict(closest(compared.map(({ steps }) => steps))), basis: sameBrandSteps.length ? "brand" : "label",
     reasons: [...reasons, ...lengthRemark(item, compared.map(({ piece }) => piece))],
   };

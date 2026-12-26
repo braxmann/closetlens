@@ -9,7 +9,8 @@
   <script type="module" src="finder.js"></script>
 </head>
 <body class="finder">
-  <h1>Auf Vinted finden</h1>
+  <h1>Bestes Angebot auf Vinted finden</h1>
+  <p class="hint">Foto oder Link rein. ClosetLens sucht in mehreren Runden, vergleicht die Bilder und sortiert nach Zustand, Preis und Fake-Wahrscheinlichkeit.</p>
   <div class="wanted">
     <div>
       <label class="drop" id="drop">
@@ -35,7 +36,8 @@
     </form>
   </div>
   <p id="status" role="status"></p>
-  <ol id="rounds"></ol>
+  <progress id="progress" max="1" hidden></progress>
+  <details id="history"><summary>So habe ich gesucht</summary><ol id="rounds"></ol></details>
 
   <div id="controls" hidden>
     <label><input type="radio" name="sort" value="total" checked> Bestes Gesamtpaket</label>
@@ -44,7 +46,15 @@
     <label>Fake-Wahrscheinlichkeit <select id="limit"><option value="0.25">bis 25 %</option><option value="0.5" selected>bis 50 %</option><option value="0.75">bis 75 %</option><option value="1">egal</option></select></label>
   </div>
   <p id="note" class="hint" hidden>Die Fake-Wahrscheinlichkeit ist eine Schätzung aus Preis, Text, Fotos und Bewertungen. Sie hilft beim Vergleichen und beweist nichts.</p>
-  <p id="hidden-count" class="hint"></p>
+  <p class="hint"><span id="typical"></span> <span id="hidden-count"></span></p>
   <ul id="results" class="cards"></ul>
+
+  <dialog id="notice">
+    <h2>Bevor es losgeht</h2>
+    <p>ClosetLens öffnet für dich bis zu acht Vinted-Seiten nacheinander und liest sie. Vinted erlaubt in seinen AGB keine solchen Werkzeuge und könnte dein Konto einschränken oder sperren.</p>
+    <p>Fragt Vinted, ob du ein Mensch bist, wartet die Suche auf dich. ClosetLens kauft nichts und schreibt niemandem.</p>
+    <button type="button" id="agree">Verstanden, suchen</button>
+    <button type="button" id="decline" class="quiet">Abbrechen</button>
+  </dialog>
 </body>
 </html>

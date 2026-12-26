@@ -4,7 +4,9 @@ import { sameBrand } from "../sizing.js";
 const KEYS = "marke|brand|zustand|condition|größe|size";
 const PRICE = "(?:€\\s?\\d[\\d.,]*|\\d[\\d.,]*\\s?€)";
 
-function toPrice(text) {
+/** "1.299,00 €" -> 1299, or null without a number. */
+export function parsePrice(text) {
+  if (!/\d/.test(text ?? "")) return null;
   const digits = text.replace(/[^\d.,]/g, "");
   // "1.299,00" and "1,299.00": only the last separator can be the decimal one, and only before two digits.
   const [, whole, cents] = digits.match(/^(.*?)(?:[.,](\d{1,2}))?$/);
@@ -25,7 +27,7 @@ export function parseLabel(label) {
     const colon = part.indexOf(": ");
     return [part.slice(0, colon).toLowerCase(), part.slice(colon + 2)];
   }));
-  const all = (prices.match(new RegExp(PRICE, "g")) ?? []).map(toPrice);
+  const all = (prices.match(new RegExp(PRICE, "g")) ?? []).map(parsePrice);
   return {
     title,
     brand: fields.marke ?? fields.brand ?? "",
@@ -45,7 +47,9 @@ const STOPWORDS = new Set((
 ).split(" "));
 
 export function words(text) {
-  const found = text.normalize("NFKC").toLowerCase().match(/[\p{L}\d]+/gu) ?? [];
+  // "t-shirt" stays one word. As "shirt" it would also mean the shirt with buttons.
+  const plain = text.normalize("NFKC").toLowerCase().replace(/(?<!\p{L})t[\s-]?shirts?(?!\p{L})/gu, "t-shirt");
+  const found = plain.match(/t-shirt|[\p{L}\d]+/gu) ?? [];
   // Two digits and "w32" are sizes. Longer numbers like "501" or "j001" name a model.
   return [...new Set(found)].filter((w) => w.length > 1 && !STOPWORDS.has(w) && !/^(?:[wl]?\d{2}|\dxl)$/.test(w));
 }
@@ -62,19 +66,27 @@ const median = (values) => {
 const LOW = 0.6;
 const HIGH = 0.9;
 
-/** 0 to 1: is this the garment I am looking for? The picture counts most, if there is one. */
+// Assumed picture score of an offer that was not compared with the photo yet. Low, because most offers are something else.
+const UNSEEN = 0.1;
+
+/** Some sellers forget the brand field and write the brand into the title. */
+export function brandInTitle(brand, title) {
+  const plain = (text) => text.toLowerCase().replace(/['’`]/g, "");
+  const escaped = plain(brand).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<![\\p{L}\\d])${escaped}(?![\\p{L}\\d])`, "u").test(plain(title));
+}
+
+/** 0 to 1: is this the garment I am looking for? wanted is {text, brand, photo}, photo says whether there is a picture to compare. */
 export function matchScore(item, wanted) {
   const terms = words(wanted.text).filter((term) => !words(wanted.brand).includes(term));
   const title = words(item.title);
   // "jacket" also counts for "jackets", and "jeans" for "jeansjacke".
   const text = terms.length ? terms.filter((term) => title.some((w) => w.startsWith(term) || term.startsWith(w))).length / terms.length : null;
-  const image = item.similarity == null ? null : clamp((item.similarity - LOW) / (HIGH - LOW));
+  const seen = item.similarity == null ? UNSEEN : clamp((item.similarity - LOW) / (HIGH - LOW));
+  const image = wanted.photo ? seen : null;
   const score = image == null ? text ?? 0.5 : text == null ? image : 0.7 * image + 0.3 * text;
-  if (!wanted.brand) return score;
-  if (sameBrand(item.brand, wanted.brand)) return score;
-  // Some sellers forget the brand field and write the brand into the title.
-  const inTitle = words(wanted.brand).every((w) => title.includes(w));
-  return score * (inTitle ? 0.9 : 0.3);
+  if (!wanted.brand || sameBrand(item.brand, wanted.brand)) return score;
+  return score * (brandInTitle(wanted.brand, item.title) ? 0.9 : 0.3);
 }
 
 function conditionScore(condition) {
@@ -85,21 +97,24 @@ function conditionScore(condition) {
   return text ? 0.35 : 0.6;
 }
 
-// "Kein Fake!" proves nothing in either direction, so it is removed before looking for the bad words.
-const DENIALS = /(?<!\p{L})(?:keine?|no|not an?|not|nicht|garantiert keine?|pas de)\s+(?:fakes?|fälschung(?:en)?|replikas?|replicas?|kopien?|copy|dupes?)(?!\p{L})/giu;
-// Not a fake: "Fake Fur", "Fake Pockets", "Kopie der Rechnung", "Imitation Leather".
-const ADMITS = /(?<!\p{L})(?:repli[ck]a|replik|reps?|1:1|mirror quality|aaa\+?|(?:fakes?|imitat|imitation)(?![\s-]*(?:fur|pelz|fell|leder|leather|leath|wildleder|suede|taschen|pockets?|layer|pearls?|perlen))|fälschung|kopie(?!\s+(?:der|vom|von)\s)|contrefaçon|dupe|kein original|not authentic)(?!\p{L})/iu;
+const FAKE = "repli[ck]as?|repliken|replik|reps?|fakes?|fälschung(?:en)?|imitate?|imitation(?:en|s)?|kopien?|copy|copies|dupes?|contrefaçons?";
+// "Kein Fake oder Replika!" proves nothing in either direction, so it is removed before looking for the bad words.
+const DENIALS = new RegExp(`(?<!\\p{L})(?:keine?|no|not an?|not|nicht|pas de|ohne)\\s+(?:${FAKE})(?:\\s*(?:,|/|oder|und|noch|or|and|ou|ni)\\s*(?:keine?\\s+)?(?:${FAKE}))*(?!\\p{L})`, "giu");
+// Harmless: "Fake Fur", "Imitation Leather", "Kopie der Rechnung", "kein Original Karton".
+const MATERIAL = "[\\s-]*(?:fur|pelz|fell|leder|leather|wildleder|suede|taschen|pockets?|layer|pearls?|perlen)";
+const PACKAGING = "[\\s-]*(?:schuh)?(?:karton|verpackung|box|schachtel|tüte|etikett|rechnung|beleg|label|tags?)";
+const ADMITS = new RegExp(`(?<!\\p{L})(?:1:1|mirror quality|aaa\\+?|not authentic|keine? original(?!${PACKAGING})|(?:${FAKE})(?!${MATERIAL})(?!\\s+(?:der|des|vom|von|meiner|meines)\\s))(?!\\p{L})`, "iu");
 // Could also be about a button or the shoe box.
-const PARTLY = /(?<!\p{L})(?:nicht original|not original|inspired|inspiriert)(?!\p{L})/iu;
-const UNSURE = /(?:nicht sicher|weiß nicht|weiss nicht|keine ahnung|not sure|don'?t know)[^.!\n]{0,30}(?:echt|original|authenti|real|legit)|(?:keine|ohne) (?:garantie|gewähr)[^.!\n]{0,25}(?:echt|original|authenti)/iu;
-const PROOF = /(?<!\p{L})(?:rechnung|kaufbeleg|kassenbon|kassenzettel|originalbeleg|receipt|proof of purchase|facture)(?!\p{L})/iu;
+const PARTLY = /(?<!\p{L})(?:nicht (?:im )?original|not original|inspired|inspiriert)(?!\p{L})/iu;
+const UNSURE = /(?:nicht sicher|weiß nicht|weiss nicht|keine ahnung|not sure|don'?t know)[^.!\n]{0,30}(?:echt|original|authenti|real|legit)|(?:keine|ohne) (?:garantie|gewähr) (?:auf|für|dass|ob|bezüglich)[^.,!\n]{0,20}(?:echt|original|authenti)/iu;
+const PROOF = /(?<!\p{L})(?:rechnung|kaufbelegs?|kassenbons?|kassenzettels?|originalbeleg|receipt|proof of purchase|facture)(?!\p{L})/iu;
 const NO_PROOF = /(?:keine?n?|ohne|no|without|nicht mehr)\s+(?:\p{L}+\s+)?(?:rechnung|kaufbeleg|kassenbon|beleg|receipt|proof)|(?:rechnung|beleg)[^.!\n]{0,20}(?:nicht|verloren)/iu;
 
 // Hardly anybody fakes a 15 euro shirt, so a low price means nothing there.
 const WORTH_FAKING = 40;
 
 // Starting point before looking at the item: how many offers of such clothes are fakes?
-const PRIOR = { valuable: 0.1, cheap: 0.02 };
+const PRIOR = { valuable: 0.1, cheap: 0.02, unknown: 0.05 };
 
 /**
  * Estimated probability that an item is a fake, as {probability, reasons, checked}.
@@ -112,8 +127,10 @@ const PRIOR = { valuable: 0.1, cheap: 0.02 };
  */
 export function fakeProbability(item, typicalPrice) {
   const reasons = [];
-  const valuable = typicalPrice >= WORTH_FAKING;
-  const prior = valuable ? PRIOR.valuable : PRIOR.cheap;
+  // Without comparable offers a high price still says that faking would pay off. A low one says nothing: it can be
+  // a cheap brand or a suspicious bargain.
+  const valuable = (typicalPrice ?? item.price ?? 0) >= WORTH_FAKING;
+  const prior = valuable ? PRIOR.valuable : typicalPrice == null ? PRIOR.unknown : PRIOR.cheap;
   let odds = prior / (1 - prior);
   const sign = (factor, reason) => { odds *= factor; reasons.push(`${factor > 1 ? "↑" : "↓"} ${reason}`); };
   const { details } = item;
@@ -123,7 +140,8 @@ export function fakeProbability(item, typicalPrice) {
   else if (PARTLY.test(text)) sign(4, `Im Text steht „${text.match(PARTLY)[0]}“. Frag nach, was gemeint ist.`);
   if (UNSURE.test(text)) sign(8, "Die Person ist sich bei der Echtheit selbst nicht sicher.");
 
-  if (valuable && item.price != null) {
+  if (typicalPrice == null) reasons.push("Ohne Preisvergleich, deshalb ungenauer.");
+  else if (valuable && item.price != null) {
     const share = item.price / typicalPrice;
     const cheaper = `${Math.round((1 - share) * 100)} % billiger als vergleichbare Teile.`;
     if (share < 0.35) sign(8, cheaper);
@@ -150,9 +168,14 @@ export function describeProbability(probability) {
   return percent > 90 ? "über 90 %" : `etwa ${percent} %`;
 }
 
-/** What comparable items cost, or null with too few of them. */
+/**
+ * What comparable items cost, or null with too few of them.
+ *
+ * Offers from a search with a maximum price (limited) do not count. They would make the usual price look low, and
+ * a suspiciously cheap item would no longer stand out.
+ */
 export function typicalPrice(items, wanted) {
-  const prices = items.filter((item) => item.price != null && matchScore(item, wanted) >= 0.5).map((item) => item.price);
+  const prices = items.filter((item) => item.price != null && !item.limited && matchScore(item, wanted) >= 0.5).map((item) => item.price);
   return prices.length >= 8 ? median(prices) : null;
 }
 
@@ -191,52 +214,58 @@ const TRANSLATIONS = [
  * pseudo relevance feedback: nobody marks results as good, the best scores are simply taken as good.
  */
 export function nextSearch(items, wanted, used) {
-  const sorted = items.map((item) => ({ item, score: matchScore(item, wanted) })).sort((a, b) => b.score - a.score);
-  let top = sorted.slice(0, Math.min(12, Math.ceil(sorted.length / 3))).map(({ item }) => item);
-  if (top.length < 3) return null;
-
+  // Offers that were not compared with the photo yet have nothing to teach.
+  const known = wanted.photo ? items.filter((item) => item.similarity != null) : items;
+  const sorted = known.map((item) => ({ item, score: matchScore(item, wanted) })).sort((a, b) => b.score - a.score).map(({ item }) => item);
+  let top = sorted.slice(0, Math.min(12, Math.ceil(sorted.length / 3)));
   let { brand } = wanted;
   let reason = "";
-  if (!brand) {
-    const counts = new Map();
-    for (const item of top) if (item.brand) counts.set(item.brand, (counts.get(item.brand) ?? 0) + 1);
-    const [favourite, count] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
-    if (count >= top.length / 2) {
-      brand = favourite;
-      reason = `${count} der ${top.length} ähnlichsten Teile sind von ${favourite}.`;
+  let learned = [];
+
+  if (top.length >= 3) {
+    if (!brand) {
+      const counts = new Map();
+      for (const item of top) if (item.brand) counts.set(item.brand, (counts.get(item.brand) ?? 0) + 1);
+      const [favourite, count] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
+      if (count >= top.length / 2) {
+        brand = favourite;
+        reason = `${count} der ${top.length} ähnlichsten Teile sind von ${favourite}.`;
+      }
     }
+    // Once the brand is known, words from other brands among the best only add noise.
+    const branded = top.filter((item) => sameBrand(item.brand, brand));
+    if (branded.length >= 3) top = branded;
+    const others = sorted.filter((item) => !top.includes(item));
+    const share = (list, term) => (list.length ? list.filter((item) => words(item.title).includes(term)).length / list.length : 0);
+    learned = [...new Set(top.flatMap((item) => words(item.title)))]
+      .filter((term) => !words(brand).includes(term))
+      .map((term) => ({ term, inTop: share(top, term), gain: share(top, term) - share(others, term) }))
+      .filter(({ inTop, gain }) => inTop >= 0.3 && gain > 0.1)
+      .sort((a, b) => b.gain - a.gain || b.inTop - a.inTop)
+      .slice(0, 3).map(({ term }) => term);
   }
 
-  // Once the brand is known, words from other brands among the best only add noise.
-  const branded = top.filter((item) => sameBrand(item.brand, brand));
-  if (branded.length >= 3) top = branded;
-  const others = sorted.map(({ item }) => item).filter((item) => !top.includes(item));
-
-  const brandWords = words(brand);
-  const share = (list, term) => (list.length ? list.filter((item) => words(item.title).includes(term)).length / list.length : 0);
-  const candidates = [...new Set(top.flatMap((item) => words(item.title)))]
-    .filter((term) => !brandWords.includes(term))
-    .map((term) => ({ term, inTop: share(top, term), gain: share(top, term) - share(others, term) }))
-    .filter(({ inTop, gain }) => inTop >= 0.3 && gain > 0.1)
-    .sort((a, b) => b.gain - a.gain || b.inTop - a.inTop)
-    .slice(0, 3).map(({ term }) => term);
-
-  const own = words(wanted.text).filter((term) => !brandWords.includes(term));
-  const key = (query) => words(query).sort().join(" ");
-  const tried = new Set(used.map(key));
-  const options = [];
-  if (candidates.length) {
-    options.push({ terms: candidates, reason: `Diese Wörter stehen oft bei den ähnlichsten Teilen: ${candidates.join(", ")}.` });
+  const own = words(wanted.text).filter((term) => !words(brand).includes(term));
+  const wider = [];
+  for (let count = own.length - 1; count >= (brand ? 1 : 2); count -= 1) {
+    wider.push({ terms: own.slice(0, count), reason: "Etwas breiter gesucht, mit weniger Wörtern." });
   }
-  const base = candidates.length ? candidates : own;
+  const translated = [];
+  const base = learned.length ? learned : own;
   for (const group of TRANSLATIONS) {
     const present = base.find((term) => group.includes(term)) ?? own.find((term) => group.includes(term));
     if (!present) continue;
     for (const other of group.filter((term) => term !== present)) {
-      options.push({ terms: [...base.filter((term) => term !== present), other], reason: `Dasselbe mit „${other}“, weil viele auf Vinted in anderen Sprachen schreiben.` });
+      translated.push({ terms: [...base.filter((term) => term !== present), other], reason: `Dasselbe mit „${other}“, weil viele auf Vinted in anderen Sprachen schreiben.` });
     }
   }
-  if (own.length > 2) options.push({ terms: own.slice(0, -1), reason: "Etwas breiter gesucht, mit einem Wort weniger." });
+  const options = [];
+  if (learned.length) options.push({ terms: learned, reason: `Diese Wörter stehen oft bei den ähnlichsten Teilen: ${learned.join(", ")}.` });
+  // With hardly any results the words were too narrow, so widening helps more than translating.
+  options.push(...(items.length < 7 ? [...wider, ...translated] : [...translated, ...wider.slice(0, 1)]));
+
+  const key = (query) => words(query).sort().join(" ");
+  const tried = new Set(used.map(key));
   for (const option of options) {
     const query = [brand, ...option.terms].filter(Boolean).join(" ");
     if (!tried.has(key(query))) return { query, brand, reason: [reason, option.reason].filter(Boolean).join(" ") };

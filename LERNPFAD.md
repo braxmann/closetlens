@@ -341,7 +341,16 @@ Quellen: Maße in cm aus der Beschreibung, gleiche Marke, Etikett.
 - **Auf Vinted gibt es jedes Teil nur einmal.** Die Frage ist deshalb „passt mir dieses?“ und nicht „welche Größe nehme ich?“.
 - **Läuft ohne Server:** Der PC muss nicht an sein, und das Profil bleibt im Browser.
 - **Das Größenfeld reicht nicht:** Eine echte Jeans stand als „S“ drin, „W30 L36“ nur im Titel. Titel und Beschreibung zählen deshalb mit.
-- **Rechte:** `activeTab` erlaubt nur die Seite, auf der ich klicke. Die Erweiterung ruft Vinted nicht selbst ab.
+- **Rechte:** `activeTab` erlaubt nur die Seite, auf der ich klicke. Alles Weitere fragt Chrome beim Einschalten ab.
+
+**Ausbau für normale Nutzer (Version 0.3):**
+- **Einrichtung in einem Formular:** Nach der Installation fragt eine Seite nur Abteilung, Oberteil, Hose und Schuhe ab. Vergleichsteile
+  mit Marke und Maßen sind die Kür.
+- **Hinweise direkt auf Vinted:** `overlay.js` läuft nach dem Einschalten in den Seiten, die ich selbst öffne, und lädt nichts nach. Der Kasten
+  liegt in einem Shadow DOM, damit sich Vinteds Gestaltung und unsere nicht stören.
+- **Rechnen im Service Worker:** Der Code in der Seite kann keine Module laden. Er schickt deshalb nur Texte an `background.js`, das
+  dieselben Funktionen nutzt wie Popup und Suche.
+- **Unklares wird nicht gezeigt:** Ohne eindeutige Antwort bekommt ein Suchergebnis kein Etikett. Ist nur die Abteilung unbekannt, steht ein „?“ dabei.
 
 **Noch offen:**
 1. Im Alltag prüfen. Bisher an zwei echten Artikeln (beides Jeans) und drei nachgebauten Seiten getestet.
@@ -360,12 +369,20 @@ Quellen: Maße in cm aus der Beschreibung, gleiche Marke, Etikett.
   einem künstlich veränderten Foto 0,92. Das richtige Teil war in 64 von 64 Fällen auf Platz 1, Finetuning lohnt sich hier also noch nicht.
 - **int8 im Browser** weicht kaum vom Python-Modell ab (Kosinus 0,98 bis 0,99) und braucht rund 0,6 s pro Bild auf 4 CPU-Kernen.
 
+**Aus dem Code-Review (25 Funde, alle behoben), das Lehrreichste:**
+- **Fehlende Daten sind nicht neutral:** Angebote ohne verglichenes Bild wurden nur nach Wörtern bewertet und lagen dadurch vorn. Jetzt
+  zählt „noch nicht angesehen“ als schlechter Bildwert.
+- **Der Filter verfälscht den Vergleich:** Mit Höchstpreis bestand der übliche Preis nur aus billigen Angeboten, und Fakes wirkten normal.
+  Die erste Suche läuft deshalb ohne Höchstpreis.
+- **Verneinungen:** „Keine Imitation“ galt als Geständnis. Verneinung und Verdacht nutzen jetzt dieselbe Wortliste.
+- **Nur eine Aufgabe zur gleichen Zeit:** Foto laden, Link lesen und Suchen kamen sich in die Quere. `exclusive()` sperrt die Seite solange.
+
 **Grenzen:**
 - Vinteds AGB erlauben keine externen Software-Tools, die `robots.txt` verbietet Training und Datensätze. Deshalb: höchstens acht Seiten
   pro Klick, nichts wird gespeichert, und bei der Mensch-Prüfung wartet die Suche auf mich.
 - Verkäuferbewertung und Fotozahl sind nur an nachgebauten Seiten getestet.
 
-**Noch offen:** Bildähnlichkeit an echten Vinted-Fotos prüfen und die Fake-Faktoren an Fällen, bei denen ich die Wahrheit kenne.
+**Noch offen:** die ganze Suche auf dem echten Vinted (bisher nur Nachbau), Bildähnlichkeit an echten Vinted-Fotos prüfen und die Fake-Faktoren an Fällen, bei denen ich die Wahrheit kenne.
 
 ## Stufe 4 – 3D-Anprobe mit Schnittmustern
 

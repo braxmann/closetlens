@@ -31,13 +31,13 @@ export function readPage() {
   };
 
   // Structured data that shops embed for search engines.
-  let product = {};
+  const products = [];
   let trail = [];
   for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
     try {
       const data = JSON.parse(script.textContent);
       for (const entry of [data, data["@graph"]].flat().filter(Boolean)) {
-        if (entry["@type"] === "Product") product = entry;
+        if (entry["@type"] === "Product") products.push(entry);
         if (entry["@type"] === "BreadcrumbList") {
           trail = (entry.itemListElement ?? []).map((part) => clean(part.name ?? part.item?.name));
         }
@@ -46,6 +46,11 @@ export function readPage() {
       // Broken data from the page is no reason to give up on the other sources.
     }
   }
+
+  // Recommended items can have their own entries. The main one has the name in the heading, otherwise it comes first.
+  const heading = select("h1").toLowerCase();
+  const product = products.find(({ name }) => name && heading && (heading.includes(clean(name).toLowerCase())
+    || clean(name).toLowerCase().includes(heading))) ?? products[0] ?? {};
 
   const links = [...document.querySelectorAll(
     '[data-testid*="breadcrumb" i] a, [class*="breadcrumb" i] a, nav[aria-label*="breadcrumb" i] a',
@@ -65,6 +70,7 @@ export function readPage() {
       || (typeof product.size === "string" ? clean(product.size) : "")),
     description: select('[itemprop="description"]', '[data-testid*="description" i]') || clean(product.description),
     breadcrumbs,
+    price: String([product.offers].flat()[0]?.price ?? "") || select('[data-testid="item-price"]', '[itemprop="price"]'),
     image: imageUrl && new URL(imageUrl, location.href).href,
   };
 }
