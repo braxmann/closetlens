@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "postinstall": "node setup.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "onnxruntime-web": "1.31.1"
+  }
+}

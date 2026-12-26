@@ -21,3 +21,7 @@ output/
 .DS_Store
 .vscode/
 .idea/
+
+# Browser extension: comes from "npm install"
+extension/node_modules/
+extension/vendor/

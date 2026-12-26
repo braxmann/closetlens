@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Passt mir das?</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body class="popup">
+  <p id="title"></p>
+  <button type="button" id="setup" hidden>Zuerst meine Größen eintragen</button>
+  <div id="item" hidden>
+    <section aria-live="polite">
+      <h1 id="verdict"></h1>
+      <ul id="reasons"></ul>
+      <p id="basis" class="hint"></p>
+    </section>
+    <form autocomplete="off">
+      <label>Art <select name="group"></select></label>
+      <label>Abteilung <select name="department"></select></label>
+      <label>Marke <input name="brand"></label>
+      <label>Größe <input name="size"></label>
+    </form>
+    <button type="button" id="find">Bestes Angebot auf Vinted suchen</button>
+    <button type="button" id="remember" class="quiet">Dieses Teil habe ich, es passt mir</button>
+  </div>
+  <button type="button" id="profile" class="quiet">Einstellungen</button>
+  <button type="button" id="finder" class="quiet">Mit Foto oder Link suchen</button>
+</body>
+</html>

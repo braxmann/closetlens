@@ -48,6 +48,8 @@ Die [Reviews vom 18. Dezember](docs/meilenstein-reviews.md) enthalten den aktuel
 | | **M7** Verkleinern | Genauigkeit vs. Größe vs. Latenz |
 | | **M8** Outfits + Auswertungen | Drei Outfitvorschläge und Trageprotokoll |
 | 3 2D-Anprobe | **M9** Try-on auf meinem Foto | Outfitformular und Warteschlange vorhanden, Bildabnahme offen |
+| | **M9b** Browser-Erweiterung für Vinted | Größenprüfung vorhanden, Anprobe-Bild offen |
+| | **M9c** Bestes Angebot auf Vinted finden | Suche per Foto oder Link vorhanden, Prüfung im Alltag offen |
 | 4 3D-Anprobe | **M10** Schnittmuster aus Maßen | T-Shirt-Schnittmuster aus meinen Maßen (Mac) |
 | | **M11** Drapieren | das T-Shirt in 3D simuliert (PC) |
 | | **M12** Mein Körper | SMPL-X und Anny an meine Maßband-Werte angepasst und verglichen, T-Shirt darauf |
@@ -328,6 +330,59 @@ Dynamisches int8 für die Marqo-Probe wurde am 18. Dezember am vorhandenen Expor
 Ollama entladen, bevor sie die Anprobe startet. Für Fotos von mir ist auch eine Cloud-GPU erlaubt.
 **Fertig, wenn:** Ein in der App gewähltes Outfit ein Bild von mir in diesem Outfit ergibt.
 **Teilweise umgesetzt (18. Dez 2026).** Formulare, Statusseite und lokaler Worker sind vorhanden. Für die Abnahme fehlt der erfolgreiche Bildlauf auf dem Zielserver.
+
+### M9b – Browser-Erweiterung für Vinted
+**Neu:** Aufbau einer Chrome-Erweiterung (Manifest V3, Rechte, Code in fremden Seiten), Text mit Regeln auswerten.
+**Ziel:** Auf einer Artikelseite per Klick sehen, ob das Teil passt, und später, wie es an mir aussieht.
+**Umgesetzt (Dez 2026): die Größe.** [`extension/`](extension) vergleicht den Artikel mit Teilen, die mir passen. Reihenfolge der
+Quellen: Maße in cm aus der Beschreibung, gleiche Marke, Etikett.
+- **Vergleichsteile statt Körpermaße:** Ein passendes Teil enthält schon, wie weit ich es mag. Körpermaße bräuchten zusätzlich eine
+  Annahme, wie viel Luft das Teil haben soll.
+- **Auf Vinted gibt es jedes Teil nur einmal.** Die Frage ist deshalb „passt mir dieses?“ und nicht „welche Größe nehme ich?“.
+- **Läuft ohne Server:** Der PC muss nicht an sein, und das Profil bleibt im Browser.
+- **Das Größenfeld reicht nicht:** Eine echte Jeans stand als „S“ drin, „W30 L36“ nur im Titel. Titel und Beschreibung zählen deshalb mit.
+- **Rechte:** `activeTab` erlaubt nur die Seite, auf der ich klicke. Alles Weitere fragt Chrome beim Einschalten ab.
+
+**Ausbau für normale Nutzer (Version 0.3):**
+- **Einrichtung in einem Formular:** Nach der Installation fragt eine Seite nur Abteilung, Oberteil, Hose und Schuhe ab. Vergleichsteile
+  mit Marke und Maßen sind die Kür.
+- **Hinweise direkt auf Vinted:** `overlay.js` läuft nach dem Einschalten in den Seiten, die ich selbst öffne, und lädt nichts nach. Der Kasten
+  liegt in einem Shadow DOM, damit sich Vinteds Gestaltung und unsere nicht stören.
+- **Rechnen im Service Worker:** Der Code in der Seite kann keine Module laden. Er schickt deshalb nur Texte an `background.js`, das
+  dieselben Funktionen nutzt wie Popup und Suche.
+- **Unklares wird nicht gezeigt:** Ohne eindeutige Antwort bekommt ein Suchergebnis kein Etikett. Ist nur die Abteilung unbekannt, steht ein „?“ dabei.
+
+**Noch offen:**
+1. Im Alltag prüfen. Bisher an zwei echten Artikeln (beides Jeans) und drei nachgebauten Seiten getestet.
+2. Die Faustregeln (4 cm flach pro Größe, 2 cm am Bund) an eigenen Käufen prüfen.
+3. Anprobe-Bild: Artikelfoto und mein Foto an den PC schicken. Braucht zuerst den echten FASHN-Lauf aus M9.
+
+### M9c – Bestes Angebot auf Vinted finden
+**Neu:** Bildsuche im Browser (ONNX Runtime Web), Pseudo-Relevanz-Feedback, Wahrscheinlichkeiten mit Bayes kombinieren.
+**Ziel:** Foto oder Link rein, passende Vinted-Angebote raus, sortiert nach Gesamtpaket oder Preis.
+**Umgesetzt (Dez 2026)** in [`extension/finder/`](extension/finder):
+- **Runden:** Das Modell erkennt Art, Farbe und Muster und sucht damit. Wörter und Marke, die bei den ähnlichsten Bildern häufig und
+  bei den anderen selten sind, bilden die nächste Suche. Niemand markiert dafür Treffer als gut, die besten gelten einfach als gut.
+- **Fake-Wahrscheinlichkeit statt Urteil:** Startwert (10 % ab 40 € üblichem Preis, sonst 2 %) mal ein Faktor pro Anzeichen. Startwert und
+  Faktoren sind von Hand gewählt. Die Rangliste rechnet Wert mal Wahrscheinlichkeit, dass das Teil echt ist.
+- **Bildähnlichkeit gemessen statt geraten:** 320 Studiofotos. Verschiedene Teile derselben Art 0,63 bis 0,66 (Median), dasselbe Teil auf
+  einem künstlich veränderten Foto 0,92. Das richtige Teil war in 64 von 64 Fällen auf Platz 1, Finetuning lohnt sich hier also noch nicht.
+- **int8 im Browser** weicht kaum vom Python-Modell ab (Kosinus 0,98 bis 0,99) und braucht rund 0,6 s pro Bild auf 4 CPU-Kernen.
+
+**Aus dem Code-Review (25 Funde, alle behoben), das Lehrreichste:**
+- **Fehlende Daten sind nicht neutral:** Angebote ohne verglichenes Bild wurden nur nach Wörtern bewertet und lagen dadurch vorn. Jetzt
+  zählt „noch nicht angesehen“ als schlechter Bildwert.
+- **Der Filter verfälscht den Vergleich:** Mit Höchstpreis bestand der übliche Preis nur aus billigen Angeboten, und Fakes wirkten normal.
+  Die erste Suche läuft deshalb ohne Höchstpreis.
+- **Verneinungen:** „Keine Imitation“ galt als Geständnis. Verneinung und Verdacht nutzen jetzt dieselbe Wortliste.
+- **Nur eine Aufgabe zur gleichen Zeit:** Foto laden, Link lesen und Suchen kamen sich in die Quere. `exclusive()` sperrt die Seite solange.
+
+**Grenzen:**
+- Vinteds AGB erlauben keine externen Software-Tools, die `robots.txt` verbietet Training und Datensätze. Deshalb: höchstens acht Seiten
+  pro Klick, nichts wird gespeichert, und bei der Mensch-Prüfung wartet die Suche auf mich.
+- Verkäuferbewertung und Fotozahl sind nur an nachgebauten Seiten getestet.
+
+**Noch offen:** die ganze Suche auf dem echten Vinted (bisher nur Nachbau), Bildähnlichkeit an echten Vinted-Fotos prüfen und die Fake-Faktoren an Fällen, bei denen ich die Wahrheit kenne.
 
 ## Stufe 4 – 3D-Anprobe mit Schnittmustern
 
