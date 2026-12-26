@@ -48,6 +48,7 @@ Die [Reviews vom 18. Dezember](docs/meilenstein-reviews.md) enthalten den aktuel
 | | **M7** Verkleinern | Genauigkeit vs. Größe vs. Latenz |
 | | **M8** Outfits + Auswertungen | Drei Outfitvorschläge und Trageprotokoll |
 | 3 2D-Anprobe | **M9** Try-on auf meinem Foto | Outfitformular und Warteschlange vorhanden, Bildabnahme offen |
+| | **M9b** Browser-Erweiterung für Vinted | Größenprüfung vorhanden, Test auf echten Seiten und Anprobe-Bild offen |
 | 4 3D-Anprobe | **M10** Schnittmuster aus Maßen | T-Shirt-Schnittmuster aus meinen Maßen (Mac) |
 | | **M11** Drapieren | das T-Shirt in 3D simuliert (PC) |
 | | **M12** Mein Körper | SMPL-X und Anny an meine Maßband-Werte angepasst und verglichen, T-Shirt darauf |
@@ -328,6 +329,22 @@ Dynamisches int8 für die Marqo-Probe wurde am 18. Dezember am vorhandenen Expor
 Ollama entladen, bevor sie die Anprobe startet. Für Fotos von mir ist auch eine Cloud-GPU erlaubt.
 **Fertig, wenn:** Ein in der App gewähltes Outfit ein Bild von mir in diesem Outfit ergibt.
 **Teilweise umgesetzt (18. Dez 2026).** Formulare, Statusseite und lokaler Worker sind vorhanden. Für die Abnahme fehlt der erfolgreiche Bildlauf auf dem Zielserver.
+
+### M9b – Browser-Erweiterung für Vinted
+**Neu:** Aufbau einer Chrome-Erweiterung (Manifest V3, Rechte, Code in fremden Seiten), Text mit Regeln auswerten.
+**Ziel:** Auf einer Artikelseite per Klick sehen, ob das Teil passt, und später, wie es an mir aussieht.
+**Umgesetzt (Dez 2026): die Größe.** [`extension/`](extension) vergleicht den Artikel mit Teilen, die mir passen. Reihenfolge der
+Quellen: Maße in cm aus der Beschreibung, gleiche Marke, Etikett.
+- **Vergleichsteile statt Körpermaße:** Ein passendes Teil enthält schon, wie weit ich es mag. Körpermaße bräuchten zusätzlich eine
+  Annahme, wie viel Luft das Teil haben soll.
+- **Auf Vinted gibt es jedes Teil nur einmal.** Die Frage ist deshalb „passt mir dieses?“ und nicht „welche Größe nehme ich?“.
+- **Läuft ohne Server:** Der PC muss nicht an sein, und das Profil bleibt im Browser.
+- **Rechte:** `activeTab` erlaubt nur die Seite, auf der ich klicke. Die Erweiterung ruft Vinted nicht selbst ab.
+
+**Noch offen:**
+1. Auf echten Vinted-Seiten prüfen, bisher nur mit nachgebauten getestet.
+2. Die Faustregeln (4 cm flach pro Größe, 2 cm am Bund) an eigenen Käufen prüfen.
+3. Anprobe-Bild: Artikelfoto und mein Foto an den PC schicken. Braucht zuerst den echten FASHN-Lauf aus M9.
 
 ## Stufe 4 – 3D-Anprobe mit Schnittmustern
 

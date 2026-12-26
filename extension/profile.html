@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mein Größenprofil</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="profile-page.js"></script>
+</head>
+<body class="wide">
+  <h1>Mein Größenprofil</h1>
+  <p>Trag Kleidung ein, die dir gut passt. Ein Teil pro Art reicht für den Anfang, mehrere Marken machen es genauer. Alles bleibt in diesem Browser.</p>
+  <p id="empty" class="hint">Noch keine Teile.</p>
+  <ul id="pieces"></ul>
+
+  <h2>Teil hinzufügen</h2>
+  <form autocomplete="off">
+    <label>Art <select name="group"></select></label>
+    <label>Abteilung <select name="department"></select></label>
+    <label>Marke <input name="brand" placeholder="z. B. Levi's"></label>
+    <label>Größe vom Etikett <input name="size" required placeholder="z. B. M, 38 oder W32 L34"></label>
+    <p class="hint">Mit Maßen wird es deutlich genauer. Leg das Teil flach hin und miss einmal quer, nicht rundherum. Du kannst sie auch später ergänzen.</p>
+    <label data-measure="width">Breite Achsel zu Achsel (cm) <input name="width" type="number" min="25" max="80" step="0.5"></label>
+    <label data-measure="waist">Bundbreite (cm) <input name="waist" type="number" min="25" max="70" step="0.5"></label>
+    <label data-measure="length">Gesamtlänge (cm) <input name="length" type="number" min="30" max="160" step="0.5"></label>
+    <label data-measure="inseam">Innenbeinlänge (cm) <input name="inseam" type="number" min="10" max="100" step="0.5"></label>
+    <button>Hinzufügen</button>
+  </form>
+</body>
+</html>

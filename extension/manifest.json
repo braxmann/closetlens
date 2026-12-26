@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "ClosetLens: Passt mir das?",
+  "version": "0.1.0",
+  "description": "Vergleicht einen Artikel auf Vinted mit Kleidung, die dir passt.",
+  "minimum_chrome_version": "110",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "action": {
+    "default_title": "Passt mir das?",
+    "default_popup": "popup.html"
+  },
+  "options_page": "profile.html",
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Alt+Shift+P" }
+    }
+  }
+}

@@ -79,6 +79,18 @@ The order matters. From 1.27 on, onnxruntime is built for CUDA 13 and silently f
 
 Run the tests with `python -m pytest`. [Ollama](https://ollama.com) with `qwen2.5vl:3b` is only needed to repeat the vision language model comparison.
 
+## Browser extension: does it fit me?
+
+[`extension/`](extension) is a small Chrome extension for second-hand shopping on Vinted. Click it on an item page and it tells you whether the piece will probably fit, and why. It does not ask for body measurements. Instead you tell it about a few clothes that already fit you, and it compares, best source first:
+
+1. flat measurements in cm, if the seller wrote them into the description and you measured a piece of your own
+2. your pieces from the same brand
+3. the size on the label, which is only a rough guide
+
+It works without the ClosetLens server. It only reads the page you click it on, sends nothing anywhere and keeps your profile in the browser. The size steps are rules of thumb and I have not checked them against real purchases yet.
+
+To install it, open `chrome://extensions`, turn on developer mode, choose "Load unpacked" and pick the `extension` folder. Run its tests with `npm test` in that folder (needs Node, no packages).
+
 ## What's next
 
 I want to try clothes on a 3D avatar. So far I have simulated a T-shirt on two reference bodies, but my own body and my own clothes are still missing. Trying outfits on a photo is built into the app, but I have not completed a real run yet. What works and what doesn't is listed in [docs/meilenstein-reviews.md](docs/meilenstein-reviews.md) (German).
