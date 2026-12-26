@@ -24,5 +24,6 @@ input, select { width: 190px; padding: 6px 8px; border: 1px solid var(--line); b
 button { padding: 9px 16px; border: 0; border-radius: 999px; background: var(--text); color: var(--bg); font: inherit; cursor: pointer; }
 button:disabled { opacity: .4; cursor: default; }
 button.quiet { padding: 4px 0; background: none; color: inherit; text-decoration: underline; }
-#remember { width: 100%; margin-bottom: 8px; }
+#remember, #find { width: 100%; margin-bottom: 8px; }
+#profile { margin-right: 16px; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }

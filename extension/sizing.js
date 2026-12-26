@@ -132,7 +132,7 @@ export function parseMeasures(text) {
   return measures;
 }
 
-const sameBrand = (a, b) => {
+export const sameBrand = (a, b) => {
   const plain = (brand) => (brand ?? "").toLowerCase().replace(/[^\p{L}\d]/gu, "");
   return plain(a) !== "" && plain(a) === plain(b);
 };

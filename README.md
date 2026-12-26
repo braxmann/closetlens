@@ -79,17 +79,21 @@ The order matters. From 1.27 on, onnxruntime is built for CUDA 13 and silently f
 
 Run the tests with `python -m pytest`. [Ollama](https://ollama.com) with `qwen2.5vl:3b` is only needed to repeat the vision language model comparison.
 
-## Browser extension: does it fit me?
+## Browser extension for Vinted
 
-[`extension/`](extension) is a small Chrome extension for second-hand shopping on Vinted. Click it on an item page and it tells you whether the piece will probably fit, and why. It does not ask for body measurements. Instead you tell it about a few clothes that already fit you, and it compares, best source first:
+[`extension/`](extension) is a small Chrome extension for second-hand shopping. It works without the ClosetLens server and keeps everything in the browser.
 
-1. flat measurements in cm, if the seller wrote them into the description and you measured a piece of your own
-2. your pieces from the same brand
-3. the size on the label, which is only a rough guide
+**Does it fit me?** Click it on an item page and it tells you whether the piece will probably fit, and why. It does not ask for body measurements. You tell it about a few clothes that already fit you, and it compares flat measurements in the description first, then your pieces from the same brand, then the size on the label.
 
-It works without the ClosetLens server. It only reads the page you click it on, sends nothing anywhere and keeps your profile in the browser. The size steps are rules of thumb and I have not checked them against real purchases yet.
+**Find the best offer.** Give it a photo or a link. It recognises the garment with the same model as the app (int8, running in the browser), searches in up to three rounds and learns better search words from the most similar pictures. Then it ranks the results by match, condition, price and the estimated probability that the item is a fake, or simply by price.
 
-To install it, open `chrome://extensions`, turn on developer mode, choose "Load unpacked" and pick the `extension` folder. Run its tests with `npm test` in that folder (needs Node, no packages).
+Good to know:
+
+- The fake probability is a hand-tuned Bayes estimate from price, wording, photos and seller reviews. It has not been checked against real fakes and proves nothing.
+- Vinted's terms do not allow external software tools. One search opens up to eight pages one after the other in your own browser, but using it is your own risk. If Vinted asks whether you are human, the search stops and waits for you.
+- The size steps are rules of thumb too.
+
+To install it, run `npm install` in the `extension` folder (needs Node), open `chrome://extensions`, turn on developer mode, choose "Load unpacked" and pick the folder. The first photo search downloads the model once (95 MB). Tests run with `npm test`.
 
 ## What's next
 

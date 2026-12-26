@@ -52,6 +52,9 @@ export function readPage() {
   )].map((link) => clean(link.innerText));
   const breadcrumbs = [...new Set((links.length ? links : trail).filter(Boolean))];
   const productBrand = typeof product.brand === "string" ? product.brand : product.brand?.name;
+  const image = [product.image].flat()[0];
+  const imageUrl = (typeof image === "string" ? image : image?.url ?? image?.contentUrl)
+    || document.querySelector('meta[property="og:image"]')?.content || "";
   const firstLine = (text) => clean(text.split("\n")[0]);
 
   return {
@@ -62,5 +65,6 @@ export function readPage() {
       || (typeof product.size === "string" ? clean(product.size) : "")),
     description: select('[itemprop="description"]', '[data-testid*="description" i]') || clean(product.description),
     breadcrumbs,
+    image: imageUrl && new URL(imageUrl, location.href).href,
   };
 }

@@ -49,6 +49,7 @@ Die [Reviews vom 18. Dezember](docs/meilenstein-reviews.md) enthalten den aktuel
 | | **M8** Outfits + Auswertungen | Drei Outfitvorschläge und Trageprotokoll |
 | 3 2D-Anprobe | **M9** Try-on auf meinem Foto | Outfitformular und Warteschlange vorhanden, Bildabnahme offen |
 | | **M9b** Browser-Erweiterung für Vinted | Größenprüfung vorhanden, Anprobe-Bild offen |
+| | **M9c** Bestes Angebot auf Vinted finden | Suche per Foto oder Link vorhanden, Prüfung im Alltag offen |
 | 4 3D-Anprobe | **M10** Schnittmuster aus Maßen | T-Shirt-Schnittmuster aus meinen Maßen (Mac) |
 | | **M11** Drapieren | das T-Shirt in 3D simuliert (PC) |
 | | **M12** Mein Körper | SMPL-X und Anny an meine Maßband-Werte angepasst und verglichen, T-Shirt darauf |
@@ -346,6 +347,25 @@ Quellen: Maße in cm aus der Beschreibung, gleiche Marke, Etikett.
 1. Im Alltag prüfen. Bisher an zwei echten Artikeln (beides Jeans) und drei nachgebauten Seiten getestet.
 2. Die Faustregeln (4 cm flach pro Größe, 2 cm am Bund) an eigenen Käufen prüfen.
 3. Anprobe-Bild: Artikelfoto und mein Foto an den PC schicken. Braucht zuerst den echten FASHN-Lauf aus M9.
+
+### M9c – Bestes Angebot auf Vinted finden
+**Neu:** Bildsuche im Browser (ONNX Runtime Web), Pseudo-Relevanz-Feedback, Wahrscheinlichkeiten mit Bayes kombinieren.
+**Ziel:** Foto oder Link rein, passende Vinted-Angebote raus, sortiert nach Gesamtpaket oder Preis.
+**Umgesetzt (Dez 2026)** in [`extension/finder/`](extension/finder):
+- **Runden:** Das Modell erkennt Art, Farbe und Muster und sucht damit. Wörter und Marke, die bei den ähnlichsten Bildern häufig und
+  bei den anderen selten sind, bilden die nächste Suche. Niemand markiert dafür Treffer als gut, die besten gelten einfach als gut.
+- **Fake-Wahrscheinlichkeit statt Urteil:** Startwert (10 % ab 40 € üblichem Preis, sonst 2 %) mal ein Faktor pro Anzeichen. Startwert und
+  Faktoren sind von Hand gewählt. Die Rangliste rechnet Wert mal Wahrscheinlichkeit, dass das Teil echt ist.
+- **Bildähnlichkeit gemessen statt geraten:** 320 Studiofotos. Verschiedene Teile derselben Art 0,63 bis 0,66 (Median), dasselbe Teil auf
+  einem künstlich veränderten Foto 0,92. Das richtige Teil war in 64 von 64 Fällen auf Platz 1, Finetuning lohnt sich hier also noch nicht.
+- **int8 im Browser** weicht kaum vom Python-Modell ab (Kosinus 0,98 bis 0,99) und braucht rund 0,6 s pro Bild auf 4 CPU-Kernen.
+
+**Grenzen:**
+- Vinteds AGB erlauben keine externen Software-Tools, die `robots.txt` verbietet Training und Datensätze. Deshalb: höchstens acht Seiten
+  pro Klick, nichts wird gespeichert, und bei der Mensch-Prüfung wartet die Suche auf mich.
+- Verkäuferbewertung und Fotozahl sind nur an nachgebauten Seiten getestet.
+
+**Noch offen:** Bildähnlichkeit an echten Vinted-Fotos prüfen und die Fake-Faktoren an Fällen, bei denen ich die Wahrheit kenne.
 
 ## Stufe 4 – 3D-Anprobe mit Schnittmustern
 

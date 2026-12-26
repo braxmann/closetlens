@@ -41,6 +41,8 @@ async function start() {
   fillSelect(form.group, GROUPS, "Bitte wählen");
   fillSelect(form.department, DEPARTMENTS, "Unbekannt");
   $("#profile").addEventListener("click", () => chrome.runtime.openOptionsPage());
+  const openFinder = () => chrome.tabs.create({ url: chrome.runtime.getURL("finder/finder.html") });
+  $("#finder").addEventListener("click", openFinder);
   pieces = await loadPieces();
 
   let page;
@@ -69,6 +71,12 @@ async function start() {
     showResult();
     $("#remember").disabled = true;
     $("#remember").textContent = "Gemerkt";
+  });
+  $("#find").addEventListener("click", async () => {
+    // storage.session is kept in memory only and forgotten when Chrome closes.
+    const { brand, group, department } = readForm();
+    await chrome.storage.session.set({ wanted: { title: page.title, image: page.image, brand, group, department } });
+    openFinder();
   });
   showResult();
 }
