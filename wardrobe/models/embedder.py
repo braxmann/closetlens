@@ -1,8 +1,6 @@
 from typing import Protocol
 
 import numpy as np
-import open_clip
-import torch
 from PIL import Image
 
 
@@ -17,6 +15,9 @@ class Embedder(Protocol):
 
 class OpenClipEmbedder:
     def __init__(self, model: str):
+        import open_clip
+        import torch
+
         if torch.cuda.is_available():
             self.device = "cuda"
         else:
@@ -28,6 +29,8 @@ class OpenClipEmbedder:
         self.name = model
 
     def embed_images(self, images: list[Image.Image]) -> np.ndarray:
+        import torch
+
         batch = torch.stack([self.preprocess_val(image) for image in images]).to(self.device)
         with torch.no_grad():
             features = self.model.encode_image(batch, normalize=True)
@@ -35,6 +38,8 @@ class OpenClipEmbedder:
         return features.cpu().numpy()
 
     def embed_texts(self, texts: list[str]) -> np.ndarray:
+        import torch
+
         tokens = self.tokenizer(texts).to(self.device)
         with torch.no_grad():
             features = self.model.encode_text(tokens, normalize=True)

@@ -2,9 +2,9 @@
 
 [![tests](https://github.com/braxmann/closetlens/actions/workflows/tests.yml/badge.svg)](https://github.com/braxmann/closetlens/actions/workflows/tests.yml)
 
-Take a photo of a piece of clothing and ClosetLens cuts it out, works out what it is and puts it into your digital wardrobe. You can filter by type and colour, search for things like "red checked shirt" and find similar pieces. Everything runs locally on my own PC, and I use it from my phone.
+Take a photo of a piece of clothing and ClosetLens cuts it out, works out what it is and puts it into your digital wardrobe. You can filter by type and colour, search for things like "red checked shirt" and find similar pieces. It also suggests outfits for the season and keeps track of what you actually wear. Everything runs locally on my own PC, and I use it from my phone.
 
-![Gallery, filter and detail view of the app](docs/screens.png)
+![Gallery, outfit suggestions and detail view of the app](docs/screens.png)
 
 <sub>The real app (the interface is in German), filled with drawn demo clothes instead of my own.</sub>
 
@@ -55,6 +55,8 @@ python3.12 -m venv .venv
 .venv/bin/uvicorn wardrobe.api.main:app --host 0.0.0.0 --port 8001
 ```
 
+On a Mac the models are off by default, so uploads just wait in the database. Put `CLOSETLENS_MODELS=1` in front of the last command to turn them on.
+
 Then open <http://127.0.0.1:8001>, or `http://<IP of your computer>:8001` on a phone in the same Wi-Fi. There is no login, so keep it inside your home network.
 
 My fine-tuned weights are not in the repo. Without them the app falls back to zero-shot recognition.
@@ -79,7 +81,7 @@ Run the tests with `python -m pytest`. [Ollama](https://ollama.com) with `qwen2.
 
 ## What's next
 
-Outfit suggestions come next, and after that I want to try clothes on a 3D avatar. That part is still an experiment.
+I want to try clothes on a 3D avatar. So far I have simulated a T-shirt on two reference bodies, but my own body and my own clothes are still missing. Trying outfits on a photo is built into the app, but I have not completed a real run yet. What works and what doesn't is listed in [docs/meilenstein-reviews.md](docs/meilenstein-reviews.md) (German).
 
 This is a learning project, and I build it together with Claude Code. My notes, including the wrong turns, are in [LERNPFAD.md](LERNPFAD.md) (German).
 

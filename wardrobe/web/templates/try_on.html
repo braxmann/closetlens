@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Anprobe · Kleiderschrank{% endblock %}
+{% block content %}
+<header class="masthead"><h1>Anprobe</h1></header>
+<section id="result" {% if job.status.value in ("pending", "processing") %}hx-get="/try-on/{{ job.id }}" hx-trigger="every 3s" hx-select="#result" hx-swap="outerHTML"{% endif %}>
+{% if job.status.value == "done" %}<img style="max-width:100%" src="/try-on/{{ job.id }}/result" alt="Gewähltes Outfit auf dem Personenfoto">
+{% else %}<p>{{ job.status.value | label }}</p>{% endif %}</section>
+{% endblock %}

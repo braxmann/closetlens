@@ -61,6 +61,10 @@
   </form>
 </div>
 
+<form method="post" action="/items/{{ garment.id }}/wear"><button class="button">Heute getragen</button></form>
+
+{% if days %}<details><summary>Tragetage ({{ days | length }})</summary><ul>{% for day in days %}<li>{{ day.strftime('%d.%m.%Y') }}</li>{% endfor %}</ul></details>{% endif %}
+
 {% if similar %}
   <!-- The garments whose images are closest in the embedding space. -->
   <section class="similar">

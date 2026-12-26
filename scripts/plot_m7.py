@@ -39,7 +39,12 @@ def load_points() -> pd.DataFrame:
     """One row per model and variant that has an accuracy (PyTorch on the GPU, ONNX on the CPU)."""
     table = pd.read_csv(RESULTS_DIR / "m7_benchmark.csv").dropna(subset=["category"])
     # onnx_fp32 is the same model as fp32 (same answers, same size); it only checked the export.
-    return table[table["variant"].isin(VARIANTS)]
+    table = table[table["variant"].isin(VARIANTS)]
+    # Other students (distill.py --run ...) have no fixed color and label, so they are left out.
+    known = table["model"].isin(MODELS.keys())
+    if not known.all():
+        print(f"Not in the plot, add to MODELS: {', '.join(sorted(set(table.loc[~known, 'model'])))}")
+    return table[known]
 
 
 def main() -> None:

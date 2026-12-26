@@ -3,20 +3,25 @@
 The pages use htmx: HTML attributes like hx-post or hx-get send a request and swap the returned
 HTML fragment into the page, so the server stays the only place with logic and we need almost no JavaScript.
 """
+from datetime import date
 from pathlib import Path
 from typing import Annotated, get_args
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from PIL import Image
 from pydantic import ValidationError
+from sqlalchemy.dialects.sqlite import insert
 from sqlmodel import Session, func, select
 
-from wardrobe.api.dependencies import get_embedder, get_session, get_storage
+from wardrobe.api.dependencies import get_embedder, get_session, get_storage, models_enabled
 from wardrobe.models.attributes import Category, Color, Formality, GarmentAttributes, Material, Pattern
 from wardrobe.models.embedder import Embedder
 from wardrobe.services.garments import correct_garment, create_garment, search_garments, similar_garments
-from wardrobe.storage.database import Garment
+from wardrobe.services import try_on
+from wardrobe.services.outfits import Season, current_season, suggestions
+from wardrobe.storage.database import Garment, GarmentStatus, TryOnJob, Wear
 from wardrobe.storage.files import FileStorage
 
 # Paths relative to this file, so the server finds them no matter where it is started from.
@@ -44,6 +49,9 @@ LABELS = {
     "pending": "Wartet", "processing": "In Arbeit", "done": "Fertig", "failed": "Fehler",
 }
 
+# German endings, as in "rotes Hemd", "beiges Kleid" or "Hosen". Short ones for words that already end in "e".
+ENDINGS = ("", "e", "es", "er", "en", "em", "s", "r", "n", "m")
+
 # A search always ranks every garment, even ones that fit badly, so only the best ones are shown.
 SEARCH_RESULTS = 12
 SIMILAR_RESULTS = 6
@@ -63,6 +71,16 @@ def find_garment(session: Session, garment_id: int) -> Garment:
     if garment is None:
         raise HTTPException(status_code=404, detail="Garment not found")
     return garment
+
+
+def matches_word(garment: Garment, word: str) -> bool:
+    """Whether one search word names an attribute, in English or German. The word must be in casefold form."""
+    stems = {word.removesuffix(ending) for ending in ENDINGS}  # "rotes" also finds "Rot"
+    for value in (garment.category, garment.main_color, garment.pattern, garment.material, garment.brand):
+        for name in (value, LABELS.get(value)) if value else ():
+            if name and (word in name.casefold() or name.casefold() in stems):
+                return True
+    return False
 
 
 @router.get("/")
@@ -87,11 +105,14 @@ def gallery(
         allowed = {garment.id for garment in garments}
         ranked = search_garments(session, embedder, q, k=None)
         garments = [garment for garment in ranked if garment.id in allowed][:SEARCH_RESULTS]
+    elif q:
+        words = q.casefold().split()
+        garments = [garment for garment in garments if all(matches_word(garment, word) for word in words)]
     # The dict holds the variables the template can use.
     return templates.TemplateResponse(
         request,
         "gallery.html",
-        {"garments": garments, "options": OPTIONS, "category": category, "main_color": main_color, "q": q},
+        {"garments": garments, "model_search": embedder is not None, "options": OPTIONS, "category": category, "main_color": main_color, "q": q},
     )
 
 
@@ -119,8 +140,9 @@ def icon(request: Request, garment_id: int, session: Session = Depends(get_sessi
 def edit_form(request: Request, garment_id: int, session: Session = Depends(get_session)):
     garment = find_garment(session, garment_id)
     similar = similar_garments(session, garment, k=SIMILAR_RESULTS)
+    days = session.exec(select(Wear.day).where(Wear.garment_id == garment_id).order_by(Wear.day.desc())).all()
     return templates.TemplateResponse(
-        request, "edit.html", {"garment": garment, "options": OPTIONS, "similar": similar}
+        request, "edit.html", {"garment": garment, "options": OPTIONS, "similar": similar, "days": days}
     )
 
 
@@ -151,3 +173,100 @@ def edit_save(
     correct_garment(session, garment, correction)
     # 303 tells the browser to load the gallery with GET, so a reload does not send the form again.
     return RedirectResponse("/", status_code=303)
+
+
+@router.get("/outfits")
+def outfits(request: Request, season: Season | None = None, session: Session = Depends(get_session)):
+    season = season or current_season(date.today())
+    garments = session.exec(select(Garment).where(Garment.status == GarmentStatus.DONE).order_by(Garment.id)).all()
+    return templates.TemplateResponse(request, "outfits.html", {
+        "try_on_ready": models_enabled() and try_on.PYTHON.is_file() and (try_on.WEIGHTS / "model.safetensors").is_file(),
+        "example_available": try_on.EXAMPLE.is_file(), "outfits": suggestions(garments, season), "season": season,
+        "seasons": {"spring": "Frühling", "summer": "Sommer", "autumn": "Herbst", "winter": "Winter"},
+    })
+
+
+@router.post("/items/{garment_id}/wear")
+def record_wear(garment_id: int, session: Session = Depends(get_session)):
+    find_garment(session, garment_id)
+    row = insert(Wear).values(garment_id=garment_id, day=date.today()).on_conflict_do_nothing()
+    session.execute(row)
+    session.commit()
+    return RedirectResponse("/statistics", status_code=303)
+
+
+@router.get("/statistics")
+def statistics(request: Request, session: Session = Depends(get_session)):
+    rows = session.exec(
+        select(Garment.id, Garment.category, func.count(Wear.day), func.max(Wear.day))
+        .outerjoin(Wear, Wear.garment_id == Garment.id)
+        .group_by(Garment.id).order_by(func.count(Wear.day), Garment.id)
+    ).all()
+    return templates.TemplateResponse(request, "statistics.html", {"rows": rows})
+
+
+@router.post("/try-on")
+def start_try_on(
+    ids: Annotated[list[int], Form()], portrait: UploadFile | None = None,
+    session: Session = Depends(get_session), storage: FileStorage = Depends(get_storage),
+):
+    if not models_enabled() or not try_on.PYTHON.is_file() or not (try_on.WEIGHTS / "model.safetensors").is_file():
+        raise HTTPException(503, "Die lokale Anprobe ist noch nicht eingerichtet.")
+    if len(ids) > 4 or len(ids) != len(set(ids)):
+        raise HTTPException(422, "Ungültige Teileauswahl.")
+    garments = [find_garment(session, key) for key in ids]
+    # Browsers send an empty file field as an upload without a file name.
+    if portrait is not None and not portrait.filename:
+        portrait = None
+    if portrait is None and not try_on.EXAMPLE.is_file():
+        raise HTTPException(422, "Bitte ein Personenfoto auswählen.")
+    try:
+        job = try_on.queue_try_on(session, storage, garments, portrait.file if portrait else try_on.EXAMPLE)
+    except (ValueError, OSError, Image.DecompressionBombError) as exc:
+        raise HTTPException(422, "Personenfoto oder Kleidungsbild fehlt oder ist unlesbar.") from exc
+    return RedirectResponse(f"/try-on/{job.id}", status_code=303)
+
+
+@router.get("/try-on/{job_id}")
+def try_on_status(request: Request, job_id: str, session: Session = Depends(get_session)):
+    job = session.get(TryOnJob, job_id)
+    if job is None:
+        raise HTTPException(404)
+    return templates.TemplateResponse(request, "try_on.html", {"job": job})
+
+
+@router.get("/try-on/{job_id}/result")
+def try_on_image(job_id: str, session: Session = Depends(get_session), storage: FileStorage = Depends(get_storage)):
+    job = session.get(TryOnJob, job_id)
+    if job is None or job.status != GarmentStatus.DONE:
+        raise HTTPException(404)
+    return FileResponse(storage.base_dir / "try_on" / job.id / "result.png", media_type="image/png")
+
+
+@router.get("/fitting")
+def fitting(request: Request, session: Session = Depends(get_session), storage: FileStorage = Depends(get_storage)):
+    folder = storage.base_dir / "fitting"
+    garments = session.exec(select(Garment).where(Garment.status == GarmentStatus.DONE).order_by(Garment.id)).all()
+    available = [g for g in garments if (folder / f"{g.id}.glb").is_file()]
+    return templates.TemplateResponse(request, "fitting.html", {
+        "body": (folder / "body.glb").is_file(), "description": "Vorschau auf dem Referenzkörper",
+        "tops": [g for g in available if try_on.CATEGORIES.get(g.category) == "tops"],
+        "bottoms": [g for g in available if try_on.CATEGORIES.get(g.category) == "bottoms"],
+        "dresses": [g for g in available if try_on.CATEGORIES.get(g.category) == "one-pieces"],
+    })
+
+
+@router.get("/fitting/body")
+def fitting_body(storage: FileStorage = Depends(get_storage)):
+    return fitting_file(storage.base_dir / "fitting/body.glb")
+
+
+@router.get("/fitting/mesh/{garment_id}")
+def fitting_mesh(garment_id: int, storage: FileStorage = Depends(get_storage)):
+    return fitting_file(storage.base_dir / "fitting" / f"{garment_id}.glb")
+
+
+def fitting_file(path: Path):
+    if not path.is_file():
+        raise HTTPException(404)
+    return FileResponse(path, media_type="model/gltf-binary")

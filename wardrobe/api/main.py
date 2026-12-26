@@ -7,13 +7,10 @@ from fastapi import Depends, FastAPI, HTTPException, UploadFile
 from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session, select
 
-from wardrobe.api.dependencies import engine, get_session, get_storage, storage
-from wardrobe.jobs.worker import reset_stuck_garments, run_worker
+from wardrobe.api.dependencies import get_engine, get_session, get_storage, models_enabled, storage
 from wardrobe.models.attribute_recognizer import AttributeRecognizer
 from wardrobe.models.attributes import GarmentAttributes
-from wardrobe.models.background_remover import RembgBackgroundRemover
 from wardrobe.models.embedder import Embedder, OpenClipEmbedder
-from wardrobe.models.finetuned import FinetunedAttributeRecognizer
 from wardrobe.models.zero_shot import ZeroShotAttributeRecognizer
 from wardrobe.services.garments import correct_garment, create_garment
 from wardrobe.storage.database import Garment
@@ -34,6 +31,7 @@ def make_recognizer(embedder: Embedder) -> AttributeRecognizer:
     The brand stays empty in both cases: only the VLM could read it, and it is entered by hand in the detail view.
     """
     if FINETUNED_CHECKPOINT.exists():
+        from wardrobe.models.finetuned import FinetunedAttributeRecognizer
         return FinetunedAttributeRecognizer(FINETUNED_CHECKPOINT, embedder)
     logger.warning("%s not found, falling back to zero-shot attribute recognition", FINETUNED_CHECKPOINT)
     return ZeroShotAttributeRecognizer(embedder)
@@ -42,6 +40,15 @@ def make_recognizer(embedder: Embedder) -> AttributeRecognizer:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # get_session is meant for FastAPI's Depends; here we open a session ourselves.
+    engine = get_engine()
+    if not models_enabled():
+        app.state.embedder = None
+        yield
+        return
+
+    from wardrobe.jobs.worker import reset_stuck_garments, run_worker
+    from wardrobe.models.background_remover import RembgBackgroundRemover
+
     with Session(engine) as session:
         reset_stuck_garments(session)
 
@@ -58,10 +65,12 @@ async def lifespan(app: FastAPI):
     thread = Thread(target=run_worker, args=(engine, storage, remover, recognizer, embedder, stop), daemon=True)
     thread.start()
 
-    yield  # the server runs here
-
-    stop.set()
-    thread.join()
+    try:
+        yield
+    finally:
+        stop.set()
+        thread.join()
+        app.state.embedder = None
 
 
 app = FastAPI(lifespan=lifespan)

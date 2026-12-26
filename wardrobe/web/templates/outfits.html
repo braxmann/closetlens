@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Outfits · Kleiderschrank{% endblock %}
+{% block content %}
+<header class="masthead"><h1>Outfits</h1></header>
+<form class="sections" method="get">
+  <label for="season">Jahreszeit</label>
+  <select id="season" name="season">{% for value, name in seasons.items() %}<option value="{{ value }}" {% if value == season %}selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+  <button class="button">Anzeigen</button>
+</form>
+{% for outfit in outfits %}
+<section><h2 class="section-title">Outfit {{ loop.index }}</h2><ul class="icons">
+{% for garment in outfit %}{% include "_icon.html" %}{% endfor %}
+</ul>
+{% if try_on_ready %}
+<form method="post" action="/try-on" enctype="multipart/form-data">
+  {% for g in outfit %}<input type="hidden" name="ids" value="{{ g.id }}">{% endfor %}
+  <label>Personenfoto {% if example_available %}(optional, sonst Demofoto){% endif %}
+    <input type="file" name="portrait" accept="image/*" {% if not example_available %}required{% endif %}></label>
+  {% if outfit | selectattr("category", "equalto", "jacket") | list %}<p>Die Anprobe zeigt das Outfit ohne Jacke.</p>{% endif %}
+  <button class="button">Lokal anprobieren</button>
+</form>
+{% endif %}</section>
+{% else %}<p>Für einen Vorschlag brauchst du ein Oberteil und ein Unterteil oder ein Kleid.</p>{% endfor %}
+{% endblock %}

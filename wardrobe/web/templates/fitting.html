@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}3D-Anprobe · Kleiderschrank{% endblock %}
+{% block content %}
+<header class="masthead"><h1>3D-Anprobe</h1></header>
+{% if body and (tops or bottoms or dresses) %}
+<p>{{ description }}</p>
+<div class="sections">
+{% for name, items in [('Oberteil', tops), ('Unterteil', bottoms), ('Kleid', dresses)] %}
+<label>{{ name }}
+<select data-layer{% if name == 'Kleid' %} data-dress{% endif %} autocomplete="off"><option value="">Ohne</option>{% for g in items %}<option value="/fitting/mesh/{{ g.id }}" {% if loop.first and (name != 'Kleid' or not (tops or bottoms)) %}selected{% endif %}>{{ g.category | label }} · {{ g.id }}</option>{% endfor %}</select>
+</label>{% endfor %}
+<button class="button" id="show-scene">3D-Ansicht öffnen</button>
+</div>
+<canvas id="fitting" hidden aria-label="Drehbare Outfitansicht"></canvas>
+<p id="viewer-status" role="status"></p>
+<script type="module" src="/static/fitting.js"></script>
+{% else %}<p>Für die 3D-Anprobe fehlen exportierte Modelle. Du kannst im Schrank weiter Outfits zusammenstellen.</p>{% endif %}
+{% endblock %}

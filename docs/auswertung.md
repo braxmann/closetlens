@@ -142,6 +142,7 @@ Wie viel Genauigkeit kostet ein kleineres, schnelleres Modell? Drei Wege, alle a
 | Lehrer: Marqo + Probe | PyTorch fp32 | 372 MB | 46 ms | 18 ms | 0,980 | 0,835 | 0,910 |
 | | fp16 | 186 MB | 189 ms | 17 ms | 0,980 | 0,835 | 0,910 |
 | | ONNX fp32 | 373 MB | 87 ms | – | 0,980 | 0,835 | 0,910 |
+| | ONNX int8 dynamisch | 95,4 MB | – | – | 0,977 | 0,826 | 0,920 |
 | Schüler mit Lehrer | ONNX fp32 | 17 MB | 5,0 ms | 6,0 ms | 0,954 | 0,814 | 0,890 |
 | | ONNX int8 statisch | 4,7 MB | **2,2 ms** | – | 0,928 | 0,796 | 0,810 |
 | Schüler ohne Lehrer | ONNX fp32 | 17 MB | 4,7 ms | 5,8 ms | 0,928 | 0,805 | 0,880 |
@@ -171,7 +172,7 @@ braucht das feingetunte Marqo 11 ms (fp32) bzw. 13 ms (fp16), mit identischer Ge
   Der Lehrer hat die Trainingsbilder selbst gesehen und ist dort etwas zu selbstsicher.
 
 **Einschränkungen**
-- int8 für Marqo ist noch nicht gemessen (zu speicherhungrig für den Mac, läuft auf dem PC).
+- Marqo mit statischem int8 und der vollständige Vergleich mit dem feingetunten Modell stehen auf dem PC aus. Beim dynamischen Lauf liefen weitere Prozesse. Seine CPU-Zeit ist deshalb in der Vergleichstabelle ausgelassen.
 - Die Schüler kennen nur category, main_color und formality. Pattern, Material, Textsuche und ähnliche Teile brauchen
   weiterhin Marqo.
 

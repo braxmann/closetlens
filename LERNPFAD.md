@@ -13,6 +13,11 @@ Selbst geschrieben wird nur noch, wo es sich besonders lohnt: kleine Teilaufgabe
 
 Bis M5 lief jeder Schritt so: Lesen → Vorhersage → Teilaufgabe (du schreibst) → Review → Experiment.
 
+**Ab Stufe 4 (Nov 2026): wieder selbst bauen.** Ich schreibe den Code. Claude erklärt Konzepte, stellt konkrete Aufgaben,
+reviewt meinen Code und gibt nur kleine Snippets, wenn ich festhänge. Vor jedem Meilenstein lese ich das Pflicht-Paper
+selbst und beantworte drei Verständnisfragen von Claude, bevor wir bauen. Größere Architekturentscheidungen trifft Claude
+nicht allein, sondern fragt vorher.
+
 Vor jeder größeren Stufe recherchieren wir kurz den aktuellen Stand, den VRAM-Bedarf und die Lizenzen, weil sich das Feld schnell bewegt.
 
 ## Rahmen
@@ -28,6 +33,8 @@ Vor jeder größeren Stufe recherchieren wir kurz den aktuellen Stand, den VRAM-
 
 ---
 
+Die [Reviews vom 18. Dezember](docs/meilenstein-reviews.md) enthalten den aktuellen Implementierungsstand und die Abnahmen für M7–M16.
+
 ## Übersicht
 
 | Stufe | Meilenstein | Ergebnis |
@@ -39,10 +46,43 @@ Vor jeder größeren Stufe recherchieren wir kurz den aktuellen Stand, den VRAM-
 | | **M5** Embeddings | Ähnliche Teile, Textsuche, Zero-Shot |
 | | **M6** Eigener Klassifikator | Eigenes Modell vs. VLM auf demselben Testset |
 | | **M7** Verkleinern | Genauigkeit vs. Größe vs. Latenz |
-| | **M8** Outfits + Auswertungen | Vorschläge, „was ziehe ich nie an“ |
-| 3 2D-Anprobe | **M9** Try-on auf meinem Foto | Outfit wählen → Bild von mir darin |
-| 4 Avatar | **M10** 3D-Avatar im Browser | drehbarer Avatar *(grob, nach Recherche)* |
-| 5 Outfit am Avatar | **M11** Outfit am Avatar | 2D-Anprobe → Avatar *(grob, nach Recherche)* |
+| | **M8** Outfits + Auswertungen | Drei Outfitvorschläge und Trageprotokoll |
+| 3 2D-Anprobe | **M9** Try-on auf meinem Foto | Outfitformular und Warteschlange vorhanden, Bildabnahme offen |
+| 4 3D-Anprobe | **M10** Schnittmuster aus Maßen | T-Shirt-Schnittmuster aus meinen Maßen (Mac) |
+| | **M11** Drapieren | das T-Shirt in 3D simuliert (PC) |
+| | **M12** Mein Körper | SMPL-X und Anny an meine Maßband-Werte angepasst und verglichen, T-Shirt darauf |
+| | **M13** Mein Schrank in 3D | 3–5 eigene Teile als Schnittmuster, Outfit im Browser-Viewer |
+| | **M14** Mein Körper 1:1 | Gaussian-Avatar, der aussieht wie ich und meine Maße hat, Outfit darauf |
+| | **M15** Mehrlagig + Bewegung *(optional)* | Jacke über Shirt ohne Durchdringung |
+| | **M16** Foto → Schnittmuster *(optional)* | eigenes Modell sagt Schnittmuster-Parameter aus einem Foto vorher |
+
+**Nächste Entscheidungen (Dez 2026)**
+
+| Wann | Was braucht meine Entscheidung? |
+|---|---|
+| Jetzt, M10 | Die Werkzeugwahl ist gefallen. Für den persönlichen Vergleich fehlen meine Messwerte. Die drei Fragen zum Paper stehen im [Messblatt](docs/m10-masse.md). |
+| Nach dem PC-Benchmark, M7 | Ob der kleine ONNX-Schüler in die App soll. Dabei zählen Laufzeit und Genauigkeit auf meinem Server. Marqo wird für die Suche weiterhin gebraucht. |
+| Nach dem Körpervergleich, M12 | Welches Körpermodell ich für die Anprobe verwende. Grundlage sind Fehler auf zurückgehaltenen Maßen, Messstreuung und Silhouette. |
+| Vor M13 | Welche 3–5 Kleidungsstücke ich nachbauen will. Ein Wechsel zu GarmentCodeRC kommt bei Bedarf an offenen Jacken oder engeren Hosen infrage. |
+| Vor M14 | Welchen Cloud-Anbieter und welches Budget ich für einen Trainingslauf freigebe. |
+| Nach der ersten 3D-Anprobe | Welche der optionalen Experimente ich nach den offenen Zielhardware-Tests vertiefe. |
+
+**Plan ab Dezember 2026**
+
+Nächstes Ziel: mein gestreiftes T-Shirt (Nr. 4) und meine Jeans (Nr. 1) zusammen auf einem Körper mit meinen Maßen.
+
+| Schritt | Was passiert | Mein Teil | Fertig, wenn |
+|---|---|---|---|
+| 1. Abschließen (M7, M9) | Benchmark und 2D-Anprobe am PC, danach Pull Request nach `main` | beides am PC starten | ein echtes Anprobebild existiert und `main` aktuell ist |
+| 2. Maße (M10) | Schnitt in meiner Größe erzeugen und mit dem Standard vergleichen | 25 Werte messen, die wichtigsten 2–3-mal | mein Schnitt vorliegt |
+| 3. Echtes Shirt (M13) | T-Shirt Nr. 4 nachbauen, zuerst auf der Standardfigur, Streifen als Textur | Brustbreite, Länge und Ärmel flach messen | man das Shirt wiedererkennt |
+| 4. Mein Körper (M12) | Messpunkte angleichen, Anny und SMPL-X anpassen und vergleichen | für SMPL-X registrieren, Front- und Seitenfoto | die Kontrollmaße nahe an meiner Messstreuung liegen |
+| 5. Zusammenführen (M13) | Shirt und Jeans auf meinem Körper simulieren und in die App laden | Jeans ausmessen | ich beides in der App drehen kann |
+
+Schritt 3 kommt vor Schritt 4, weil das Körpermodell das größte Risiko ist und das Shirt auch auf der Standardfigur funktioniert.
+Sind beide Körpermodelle zu ungenau, nehme ich das bessere und notiere die Abweichung. Shirt und Jeans werden einzeln
+simuliert und können sich am Bund durchdringen (`scripts.check_layers`). Klein und jederzeit möglich: die deutsche Suche
+verbessern („weißes Hemd“ findet schlechter als „white shirt“). M14 folgt erst mit guten Maßen aus Schritt 4.
 
 Laufend, nach jeder Stufe: README, Architekturdiagramm und Demo-GIF ergänzen.
 Die Auswertung aus M4, M6 und M7 wird der Kern des Portfolios.
@@ -118,7 +158,7 @@ Nur `app.css` und die Templates haben sich geändert; Routen und htmx-Logik sind
 Macro-F1, Konfusionsmatrix.
 **Fertig, wenn:** Es eine Tabelle mit der VLM-Genauigkeit pro Attribut gibt. Sie ist die Messlatte für alles Weitere.
 
-**Erledigt (Nov 2026).** Ergebnisse und Methodik im [Auswertung](docs/auswertung.md#auswertung-m4). Was dabei aufgefallen ist:
+**Erledigt (Nov 2026).** Ergebnisse und Methodik in der [Auswertung](docs/auswertung.md#auswertung-m4). Was dabei aufgefallen ist:
 - T-Shirt → „shirt“ (55 %): zu gut zwei Dritteln Polos (Definitionsfrage), der Rest echte Modellfehler.
 - „multicolor“ als Ausweichantwort (Präzision 0,24), Braun mit nur 40 % Recall.
 - formality: Das VLM antwortet in 88 % der Fälle `null`.
@@ -234,7 +274,7 @@ Mixed Precision (float16), Augmentation nur Zuschnitt + Spiegeln (keine Farbänd
   Die Genauigkeit liegt aber gleichauf mit den anderen.
 
 **Teil 3 erledigt (Nov 2026): Vergleich auf dem Testset** – damit ist M6 laut „Fertig, wenn“ erledigt.
-Ergebnis im [Auswertung](docs/auswertung.md#eigener-klassifikator-m6). Kurz: Probe und Feintuning schlagen VLM und Zero-Shot klar bei
+Ergebnis in der [Auswertung](docs/auswertung.md#eigener-klassifikator-m6). Kurz: Probe und Feintuning schlagen VLM und Zero-Shot klar bei
 category (96 % gegen 86 / 93 %) und formality, bei main_color nur knapp (76–77 % gegen 75 %). Feintuning gegen Probe ist
 nur bei formality ein gesicherter Unterschied. Vom Validierungs- zum Testset fallen alle ab, die trainierten bei der
 Farbe am stärksten: Was man auf einem Set auswählt, misst man dort zu gut.
@@ -254,7 +294,7 @@ mehr unterstützt), um zu sehen, was `compile()`/`fit()` einem abnehmen.
 **Neu:** Quantisierung (z. B. int8 mit ONNX Runtime), Distillation (das VLM als Lehrer).
 **Fertig, wenn:** Eine Tabelle oder Kurve zeigt, was dich jedes eingesparte MB an Genauigkeit kostet.
 
-**Stand (Nov 2026): fast fertig.** Tabelle und Kurve im [Auswertung](docs/auswertung.md#verkleinern-m7). Was dabei aufgefallen ist:
+**Stand (Nov 2026): fast fertig.** Tabelle und Kurve in der [Auswertung](docs/auswertung.md#verkleinern-m7). Was dabei aufgefallen ist:
 - **Lehrer ist nicht das VLM**, sondern Marqo + Linear Probe: Seit M6 ist das deutlich besser als das VLM, und seine
   Logits kommen in Sekunden aus den gecachten Features.
 - **Größe passt zur Rechnung:** 93 M Parameter × 4 / 2 / 1 Byte = 372 / 186 / ~95 MB.
@@ -269,13 +309,16 @@ mehr unterstützt), um zu sehen, was `compile()`/`fit()` einem abnehmen.
 - Den vollen Benchmark mit Marqo nicht auf dem Mac laufen lassen: mehrere Marqo-Kopien plus ONNX-Sessions füllen den Speicher.
 
 **Noch offen:**
-1. Am PC: `python -m scripts.benchmark` für Marqo-int8 (dynamisch und statisch) und das feingetunte Marqo,
+Dynamisches int8 für die Marqo-Probe wurde am 18. Dezember am vorhandenen Export gemessen (category 0,977).
+
+1. Am PC: `python -m scripts.benchmark --models marqo-probe marqo-finetuned` für Marqo-int8 (dynamisch und statisch) und das feingetunte Marqo,
    danach `python -m scripts.plot_m7`.
 2. Optional: Schüler als `OnnxAttributeRecognizer` in die App (4,7 MB statt 372 MB), Marqo bliebe für Suche und Pattern.
 
 ### M8 – Outfits und Auswertungen (2 Sessions)
 **Neu:** Recommender-Grundlagen (Regeln + Embedding-Kompatibilität), Cold Start, einfache Statistik.
 **Fertig, wenn:** Die App 3 Outfits vorschlägt (passend zu Saison und Farben) und eine Statistikseite hat („Getragen“-Protokoll, „was ziehe ich nie an“).
+**Abgeschlossen (18. Dez 2026).** Im vorhandenen Schrank entstehen drei Kombinationen aus Ober- und Unterteilen. Schuhe ergänzen die Vorschläge, sobald welche vorliegen. Das Trageprotokoll zählt Kalendertage.
 
 ## Stufe 3 – 2D-Anprobe
 
@@ -284,22 +327,192 @@ mehr unterstützt), um zu sehen, was `compile()`/`fit()` einem abnehmen.
 **Kandidat:** FASHN VTON 1.5 (Apache-2.0, laut Model Card ca. 8 GB VRAM, also an der Grenze). Die GPU-Warteschlange muss
 Ollama entladen, bevor sie die Anprobe startet. Für Fotos von mir ist auch eine Cloud-GPU erlaubt.
 **Fertig, wenn:** Ein in der App gewähltes Outfit ein Bild von mir in diesem Outfit ergibt.
+**Teilweise umgesetzt (18. Dez 2026).** Formulare, Statusseite und lokaler Worker sind vorhanden. Für die Abnahme fehlt der erfolgreiche Bildlauf auf dem Zielserver.
 
-## Stufe 4 und 5 – Avatar (grob, wird nach Recherche ausgearbeitet)
+## Stufe 4 – 3D-Anprobe mit Schnittmustern
 
-### M10 – 3D-Avatar im Browser
-- **Weg A:** SMPL-X (parametrisches Körpermodell: Form β, Pose θ), an meine Fotos angepasst, Viewer mit three.js.
-  Lizenz: nur nichtkommerzielle Forschung. Für das Portfolio ist das okay, gehört aber in die README.
-- **Weg B:** LHM (Einzelbild → animierbarer Gaussian-Splat-Avatar) auf einer gemieteten Cloud-GPU. VRAM-Bedarf vorher prüfen.
-- **Neu:** parametrische Körpermodelle, Gaussian Splatting, glTF/3D im Browser.
+Ersetzt die frühere grobe Avatar-Planung (LHM, 2D-Anprobe → Avatar). Ausführliche Recherche mit Quellen: Browser-Seite
+„ClosetLens 3D-Anprobe“ (Claude-Artifact, Stand 29. Nov 2026).
 
-### M11 – Outfit am Avatar
-Zuerst pragmatisch über die Kette 2D-Anprobe (M9) → LHM. Optional danach der Forschungsweg: Schnittmuster (ChatGarment)
-und Stoffsimulation in Blender auf einem SMPL-X-Körper.
+**Ziel:** Outfits in 3D an meinem eigenen Körper mit echter Passform zusammenstellen. Der Körper soll metrisch meinen Maßen
+entsprechen und am Ende auch aussehen wie ich. Realistisch für **5–10 Teile**, nicht für den ganzen Schrank: Jedes Teil wird
+von Hand vermessen. Schuhe und Accessoires kann GarmentCode nicht.
+
+**Architektur:** vier Schichten mit je einer Schnittstelle (`typing.Protocol`), wie in Stufe 1, damit jede Umsetzung
+austauschbar bleibt:
+
+| Schicht | Schnittstelle | Erste Umsetzung | Später |
+|---|---|---|---|
+| Körper | `BodyModel` | SMPL-X und Anny, beide an Maßband-Werte angepasst (M12) | Gaussian-Avatar mit fester Form aus M12 (M14) |
+| Kleidung | `GarmentSource` | GarmentCode-Schnittmuster aus eigenen Maßen + VLM-Merkmalen (M13) | eigenes Modell Foto → Parameter (M16) |
+| Drapieren | `Draper` | Warp-Simulator von GarmentCode (statische Passform) | ContourCraft-CG (mehrlagig, Bewegung, M15) |
+| Anzeige | `Viewer` | three.js-Viewer in der App (glTF) | Körper als Gaussians, Kleidung als Mesh (M14) |
+
+**Machbarkeit (Recherche 29. Nov 2026, in den Repos selbst nachgesehen):**
+
+*Lizenzen.* Für ein nichtkommerzielles Lernprojekt reicht alles. Modelldateien und fremder GPL-Code kommen nie ins Repo.
+
+| Teil | Lizenz | Folge für uns |
+|---|---|---|
+| SMPL / SMPL-X (Modelldateien) | nur nichtkommerziell, Registrierung | unter `data/`, nie ins Repo |
+| GarmentCode, GarmentCodeRC, ContourCraft(-CG) | MIT | frei |
+| Warp-Fork von GarmentCode | NVIDIA Source Code License, nur nichtkommerziell | reicht für uns |
+| ChatGarment | Apache 2.0 | frei |
+| Anny (Code) | Apache 2.0, Assets CC0 | frei; die **`smplx`-Topologie** ist ein eigener Download und nur nichtkommerziell |
+| clad-body | Apache 2.0 | frei |
+| ExAvatar | Code MIT | braucht SMPL-X und FLAME (beide nichtkommerziell) sowie DECA, mmpose, SAM, Depth-Anything-V2 |
+| GarmentMeasurements | GPL-3.0 | nur Definitionen nachlesen; Code daraus ins Repo kopieren würde das Repo unter GPL zwingen |
+| HRM²Avatar | nur Laufzeit-Code (Metal, iOS/visionOS/macOS), kein Trainingscode | Vorbild für die Aufnahme, nicht zum Trainieren |
+
+*Python-Versionen → getrennte Umgebungen.* Warp-Fork laut GarmentCode-Anleitung **3.9**; clad-body **≥ 3.12**; Anny ≥ 3.10;
+ContourCraft und ExAvatar 3.10 (conda). Plan: `garment` (3.9, PC, Simulation), `body` (3.12, Mac, Anny + clad-body + smplx),
+später `contourcraft` (3.10, PC) und eine Cloud-Umgebung für ExAvatar. Schnittmuster (pygarment von PyPI, ≥ 3.6) laufen
+auch in der `body`-Umgebung am Mac.
+
+*Betriebssysteme.* clad-body ist reines Python mit torch und scipy; Windows wird nirgends erwähnt, ist aber egal, weil M12
+am Mac läuft. **ContourCraft(-CG) ist Linux-only** (conda-Spec `linux-64`, eigene CUDA-Erweiterung CCCollisions,
+PyTorch3D aus den Quellen) → am PC nur über **WSL2** mit CUDA. ExAvatar ist ebenfalls Linux-only (COLMAP per `apt`),
+läuft aber ohnehin in der Cloud.
+
+*VRAM.* ExAvatar braucht laut Autor **17–20 GB** für eine Sequenz (Issue #29), mehr bei mehr Frames, weil die
+SMPL-X-Parameter aller Frames auf der GPU mitoptimiert werden → Cloud-GPU mit 24 GB, die 2070 reicht nicht. Warp-Simulation
+pro Teil und ContourCraft auf 8 GB: unbekannt, wird in M11 bzw. M15 gemessen.
+
+**Was die Recherche geklärt hat:**
+- **Den Körper bekommt der Simulator als Mesh (`.obj`) plus Maßdatei (YAML).** GarmentCode liefert dafür schon
+  SMPL-Durchschnittskörper mit (`f_smpl_average_A40.obj/.yaml`, Maße von Hand eingetragen) und einen Schalter `smpl_body`,
+  der die Körperteile über eine SMPL-Punkt-Segmentierung findet. Ein SMPL-Körper mit meinen Maßen passt also direkt hinein.
+- **ChatGarment näht auf GarmentCodes eigenem Durchschnittskörper**, nicht auf SMPL-X: In `run_garmentcode_sim.py` steht
+  `body_name='mean_all'`, `smpl_body=False`. SMPL-X kommt erst in ContourCraft-CG dazu („Simulation from arbitrary body
+  mesh“). Die frühere Angabe „neutraler SMPL-X-Körper“ stimmte also nur für den zweiten Schritt.
+- **FitVTON (2026) drapiert GarmentCode direkt auf SMPL-X**: Sein Ordner `GarmentCodeV2/` (MIT) treibt Kleidung auf
+  SMPL-X-Körpern mit Warp-XPBD und nutzt SMPL zur Ausrichtung. Das ist die Referenz für „mein SMPL-X-Körper im Warp-Simulator“.
+- **Die Übersetzung Maßband → ~25 GarmentCode-Maße bleibt Handarbeit**, aber mit Vorlage: GarmentCode hat inzwischen ein
+  PDF „Body Measurements GarmentCode“ in `docs/`, und die SMPL-YAMLs zeigen, wie die Maße per Hand eingetragen wurden.
+
+### M10 – Schnittmuster aus meinen Maßen (1 Session, Mac)
+**Neu:** parametrische Schnittmuster (Panels, Nähte, Parameter), Design- vs. Körperparameter.
+**Lesen (Pflicht):** GarmentCode (SIGGRAPH Asia 2023), dazu das PDF „Body Measurements GarmentCode“ aus dem Repo.
+**Abgewogene Alternative:** GarmentCode oder **GarmentCodeRC**? GarmentCodeRC ist ein Fork von GarmentCode v2.0
+(Stand Aug 2024) mit einem großen Update im Feb 2025: offene Jacken, engere Hosen, hohe Taille. Es ist nicht auf PyPI
+(nur Repo + `PYTHONPATH`) und hat mehr Designparameter. Das Original ist auf PyPI und dokumentiert.
+**Entschieden (1. Dez 2026):** Original-GarmentCode (`pygarment` von PyPI) für M10–M12. Wechsel zu GarmentCodeRC erst in M13,
+falls offene Jacken oder enge Hosen gebraucht werden (Designparameter-Schema unterscheidet sich, Körperdateien sind gleich).
+**Aufgaben:**
+1. **Erledigt (18. Dez 2026).** Original-GarmentCode in separater Umgebung am Mac ausgeführt. Das T-Shirt für `mean_all` ergibt acht Schnittteile und 16 Nahtverbindungen. [Referenzlauf und Messanleitung](docs/m10-masse.md).
+   Der zweite Referenzlauf mit `f_smpl_average_A40` ist ebenfalls exportiert. Die Panelmaße stehen im [Review](docs/meilenstein-reviews.md).
+2. Eine eigene Körpermaß-Datei (YAML) nach dem Vorbild von `f_smpl_average_A40.yaml` anlegen: meine Maßband-Werte eintragen.
+   Die Messanleitung liegt vor. Offen sind die eigenen Werte in `data/m10/meine-masse.yaml`.
+3. Dasselbe T-Shirt mit der Standard-Figur und mit meinen Maßen erzeugen und die Schnittteile vergleichen.
+**Fertig, wenn:** ein T-Shirt-Schnittmuster aus meinen Maßen existiert und eine Tabelle Maßband-Wert ↔ GarmentCode-Maß
+mit Messanleitung im Repo liegt.
+
+### M11 – Drapieren (1–2 Sessions, PC)
+**Neu:** Stoffsimulation (Masse-Feder-/FEM-Idee, Kollision, Reibung), Warp als GPU-Programmiermodell, Mesh-Formate.
+**Lesen (Pflicht):** GarmentCodeData (ECCV 2024), Abschnitt Simulation.
+**Aufgaben:** Warp-Fork bauen (Umgebung `garment`, Python 3.9), das T-Shirt aus M10 auf dem Standardkörper simulieren, Ergebnis
+als Mesh exportieren und ansehen. Dann dasselbe auf `f_smpl_average_A40` mit `smpl_body=True`: Das ist die Vorstufe für
+meinen eigenen SMPL-Körper in M12. Zeit und VRAM pro Simulation messen (wie in M7).
+**Fertig, wenn:** ein drapiertes T-Shirt als 3D-Datei vorliegt (Standard- und SMPL-Körper) und Simulationszeit + VRAM notiert sind.
+**Teilweise umgesetzt (23. Dez 2026).** Beide Drapes liegen vor, gerechnet auf der Mac-CPU in je rund 4,5 Minuten. Offen sind Zeit und VRAM auf dem PC. [Review](docs/meilenstein-reviews.md)
+
+### M12 – Mein Körper (2–3 Sessions, Mac)
+**Neu:** parametrische Körpermodelle (Form, Pose), Optimierung mit Gradienten über einem 3D-Modell, Messen am Mesh,
+zwei Körpermodelle hinter einer Schnittstelle vergleichen.
+**Lesen:** SMPL-X (CVPR 2019) als Pflicht (Einstieg über SMPL, 2015), dazu „Human Mesh Modeling for Anny Body“
+(arXiv 2025, ECCV 2026).
+**Aufgaben:**
+1. Schnittstelle `BodyModel` (`typing.Protocol`): Parameter rein, Mesh raus, Maße am Mesh messen.
+2. **Umsetzung SMPL-X** (`smplx`): Umfänge am Mesh messen (Idee von `SMPL-Anthropometry`: Umfang = Länge eines
+   Querschnitts), die Optimierung über β **selbst schreiben** (Loss = Abweichung zu den Maßband-Werten + kleiner Regularisierer).
+   Vorher vorhersagen, welche Maße schwer zu treffen sind.
+3. **Umsetzung Anny** mit **clad-body**: Anny hat lesbare Parameter (Größe, Gewicht, Alter …), clad-body misst nach
+   ISO 8559-1 und ist für einen Teil der Maße differenzierbar (`measure_grad`; die README nennt mal 12, mal 15 Schlüssel →
+   selbst nachzählen). Umgebung `body`, Python ≥ 3.12. clad-body misst Anny und MHR, **nicht SMPL-X**.
+4. Beide an dieselben Maßband-Werte anpassen und vergleichen.
+5. Den Gewinner als Simulationskörper einsetzen (Mesh + Maß-YAML) und das T-Shirt darauf drapieren.
+**Vorher klären:**
+- *Wie bekommt der Simulator meinen Körper?* Teilweise beantwortet (siehe oben): GarmentCode nimmt `.obj` + YAML und kennt
+  SMPL-Topologie über `smpl_body`; FitVTONs `GarmentCodeV2` nimmt SMPL-X direkt. Noch nachzulesen: wie FitVTON die Maß-YAML
+  zu einem SMPL-X-Körper erzeugt. SMPL und SMPL-X haben verschiedene Topologien (6.890 vs. 10.475 Punkte).
+- *Wie kommt eine Anny-Form in die SMPL-X-Welt?* Anny kann ihr Mesh in `smplx`-Topologie ausgeben (dann gilt die
+  SMPL-X-Lizenz). Weil Punkt i dann Punkt i bei SMPL-X entspricht, lässt sich β per Punkt-zu-Punkt-Abstand anpassen; das
+  braucht M14 (ExAvatar will SMPL-X-β). Alternative: SOMA-X (NVIDIA, Apache 2.0) vereinheitlicht SMPL-X, Anny, MHR und
+  GarmentMeasurements.
+**Fertig, wenn:**
+1. **Messrauschen:** jedes Maß 2–3-mal genommen, eigene Streuung notiert (Rumpfmaße sind laut Literatur am wenigsten wiederholbar).
+2. **Testmaße:** 2–3 Maße nicht zum Anpassen benutzt, nur zum Prüfen (wie Train/Test in M4).
+3. **Silhouette:** Umriss des Modells über ein Front- und ein Seitenfoto von mir gelegt.
+4. **Tabelle:** Fehler auf den Testmaßen für SMPL-X und Anny nebeneinander, mit meinem Messrauschen als Maßstab.
+Dazu: das T-Shirt ist auf meinem Körper drapiert.
+
+### M13 – Mein Schrank in 3D (2–3 Sessions)
+**Neu:** strukturierte VLM-Ausgabe für Schnittmuster-Parameter, Texturen auf Meshes, glTF und three.js.
+**Lesen (Pflicht):** NGL (2026), dazu ChatGarment (CVPR 2025).
+**NGL nachbauen:** Der NGL-Code ist weiter nur angekündigt („will be released“). Wir bauen den Ansatz mit dem lokalen VLM
+nach: feste Fragen, Antworten per JSON-Schema über **Ollama Structured Outputs** (statt NGLs Logits-Masking, im Prinzip
+dasselbe), Regeln, die die Antworten in GarmentCode-Parameter übersetzen.
+**Aufgaben:**
+1. Für 3–5 eigene Teile: Typ und Stilmerkmale per lokalem VLM als JSON (wie M1, Fragen und Schema nach Art von NGL),
+   Längen und Weiten per Maßband, Farbe aus dem freigestellten Foto.
+2. Schnittmuster erzeugen, auf meinem Körper drapieren, als glTF speichern.
+3. Ein 3D-Viewer in der App (three.js): Oberteil + Unterteil wählen, am Körper drehen.
+**Fertig, wenn:** ich in der App zwei eigene Teile wähle und sie zusammen an meinem Körper in 3D sehe.
+
+### M14 – Mein Körper 1:1 (3 Sessions, Cloud-GPU)
+**Ziel:** ein Avatar, der aussieht wie ich und metrisch meinen Maßen entspricht. Gaussians liefern das Aussehen, das Mesh
+Form, Kollision und Maße.
+**Neu:** differenzierbares Rendern, Optimierung über Hunderttausende Primitive, Gaussians an ein Mesh binden, Photogrammetrie.
+**Lesen:** 3D Gaussian Splatting (Kerbl et al., SIGGRAPH 2023) als Pflicht, dazu ExAvatar (ECCV 2024) und HRM²Avatar
+(SIGGRAPH Asia 2025).
+**Aufgaben:**
+1. **Aufnahme** in eng anliegender Sportkleidung bei gleichmäßigem Licht (ExAvatar empfiehlt draußen, wegen weicher Schatten):
+   zuerst A-Pose, während das Handy ein bis zwei Runden um mich kreist (oder Stativ, und ich drehe mich langsam), danach eine
+   kurze Bewegungssequenz (Arme heben, Ellbogen beugen, Beine heben), angelehnt an das Aufnahmeprotokoll von HRM²Avatar.
+2. **Statischer Scan** aus dem A-Pose-Teil (Photogrammetrie oder Gaussian Splatting mit Mesh-Extraktion), das Körpermodell
+   aus M12 daran anpassen: die unabhängige Prüfung der Maße aus M12.
+3. **ExAvatar in der Cloud trainieren, mit fester Körperform aus M12.** Im Code nachgesehen: ExAvatar optimiert die Form
+   standardmäßig mit (`shape_param` und `joint_offset` stehen in `get_optimizable_params`, `avatar/common/nets/module.py`).
+   Festhalten heißt: unsere β eintragen (die ersten 10 von 100 Formparametern, Rest 0, laut Autor in Issue #34) und die beiden
+   Einträge aus der Liste nehmen. Zusätzlich lernt ExAvatar Punkt-Verschiebungen am Mesh: Maße deshalb am Grundmesh und am
+   verschobenen Mesh getrennt prüfen. Falls in M12 Anny gewinnt, die Form vorher nach SMPL-X übertragen.
+4. **Zusammensetzen** im Viewer: Gaussian-Körper plus simulierte Kleidungs-Meshes, Körper-Gaussians unter dem Stoff ausblenden
+   (Ansatz aus „Interactive Multilayer Gaussian Garments for Low-Cost Try-On“, Graphics Interface 2025).
+**Vorher klären:** Cloud-GPU-Anbieter und Kosten pro Trainingslauf (24 GB nötig, siehe Machbarkeit); Laufzeit von ExAvatar
+(Konfiguration: 5 Epochen, Frames auf 5 fps ausdünnen spart Zeit und VRAM); Vorverarbeitung braucht DECA, Hand4Whole, mmpose,
+SAM und Depth-Anything-V2, also am besten alles in einer Cloud-Sitzung.
+**Fertig, wenn:** eine Tabelle die Maße am Avatar-Mesh gegen Maßband und Scan zeigt und ein Outfit aus zwei eigenen Teilen auf
+dem Avatar aus drei Blickwinkeln gerendert ist.
+**Erwartung:** Ein simuliertes Kleidungs-Mesh mit Fototextur wirkt neben einem fotorealistischen Körper künstlicher.
+
+### M15 – Mehrlagig und Bewegung (optional, 2 Sessions, PC über WSL2)
+**Neu:** gelernte Stoffsimulation (Graph-Netze), Durchdringungen zwischen Lagen.
+**Lesen:** HOOD (CVPR 2023), ContourCraft (SIGGRAPH 2024), nur überfliegen: Werkzeuge.
+**Aufgaben:** **ContourCraft-CG** aus dem ChatGarment-Umfeld statt des originalen ContourCraft prüfen: Es simuliert auf
+beliebigen Körper-Meshes ab beliebiger Startpose und kann mit Blender rendern. Linux-only → WSL2; VRAM auf 8 GB messen.
+**Fertig, wenn:** Jacke über Shirt ohne sichtbare Durchdringung, optional in einer kurzen Bewegung.
+
+### M16 – Eigenes Modell Foto → Schnittmuster (optional, ganz am Ende)
+Bisher M15, unverändert. Ein eigenes Modell sagt GarmentCode-Parameter aus einem Kleidungsfoto vorher (Daten:
+GarmentCodeData; Vorbilder: GarmentX, DressWild). Hauptproblem: GarmentCodeData ist gerendert, die Lücke zu echten Handyfotos
+ist dieselbe wie Shopfoto → Handyfoto in M6, nur größer.
+
+**Papers lesen:** vor jedem Meilenstein das Pflicht-Paper selbst in zwei Durchgängen: (1) Abstract, Abbildungen,
+Limitations: passt es zu meinem Fall? (2) Methodenteil mit dem Code daneben. Danach stellt Claude drei Verständnisfragen,
+die ich beantworte, bevor wir bauen. Pflicht: GarmentCode (M10), GarmentCodeData (M11), SMPL-X (M12), NGL (M13),
+3DGS (M14). Zusammenfassungen von Claude enthalten Fehler (die erste Recherche hielt DressWild für nicht existent, die zweite
+den ChatGarment-Nähkörper für SMPL-X): selbst nachlesen.
 
 ---
 
 ## Ausblick (nicht eingeplant)
+**3D-Anprobe weiter:** Gaussians auch auf der Kleidung (Gaussian Garments, Multiview-Video pro Teil), Körper aus Einzelfotos
+(SAM 3D Body → MHR → SMPL-X, eher Cloud-GPU), Stoffeigenschaften aus Fotos (Image2Garment).
+- **FitVTON (2026)** zeigt, dass man mit simulierten GarmentCode-Daten ein 2D-Diffusionsmodell für passformbewusste Anprobe
+  trainieren kann. Es braucht dafür aber FLUX.1 Kontext und vier Rechenzentrums-GPUs und steuert die Passform nur grob über
+  16 Körpergrößen-Prototypen (laut eigener Limitations keine Zentimeter-Maße).
+- **Einzelbild-Avatare** wie Forwardrobe oder LHM sind schnell, erfinden aber die Rückseite und prüfen die Körpermaße nicht.
+
 Das eigene Zimmer mit Möbeln und echten Maßen in 3D digitalisieren.
 
 Kleidungsfotos per Bildbearbeitungs-Modell glätten (keine Falten, wie perfekt ausgebreitet). Frühestens nach M9, weil es dieselben

@@ -2,6 +2,7 @@ import logging
 
 import numpy as np
 from PIL import Image
+from sqlalchemy import update
 from sqlmodel import select
 
 from wardrobe.storage.database import Garment, GarmentStatus
@@ -11,55 +12,88 @@ logger = logging.getLogger(__name__)
 
 def create_garment(session, storage, data) -> Garment:
     path = storage.save_photo(data)
-    garment = Garment(photo_path=str(path), status="pending")
+    garment = Garment(photo_path=str(path))
     session.add(garment)
     session.commit()
     session.refresh(garment)
     return garment
 
+
 def process_garment(session, storage, garment, remover, recognizer, embedder) -> None:
-    garment.status = GarmentStatus.PROCESSING
-    session.add(garment)
-    session.commit()
     garment_id = garment.id
-    try:
-        image = Image.open(garment.photo_path)
-        cutout = remover.rem_background(image)
-        attributes = recognizer.recognize_attributes(cutout)
-        embedding = embedder.embed_images([cutout])[0]
-        path = storage.save_cutout(cutout)
-        # Reload before changing anything: a correction may have arrived while the models ran.
+    row = update(Garment).where(Garment.id == garment_id)
+    claim = session.execute(
+        row.where(Garment.status == GarmentStatus.PENDING).values(status=GarmentStatus.PROCESSING)
+    )
+    session.commit()
+    # Edited by hand before its turn: the attributes are final, but the image results are still missing.
+    edited = claim.rowcount == 0
+    if edited:
         session.refresh(garment)
-        garment.embedding = embedding.astype(np.float32).tobytes()
-        garment.embedding_model = embedder.name
-        garment.cutout_path = str(path)
-        if garment.status != GarmentStatus.PROCESSING:
-            # Corrected in the meantime: keep the correction, only add the cutout.
-            session.add(garment)
-            session.commit()
+        if garment.status != GarmentStatus.DONE or garment.cutout_path is not None:
             return
 
-        for field, value in attributes.model_dump().items():
-            setattr(garment, field, value)
-        
-        garment.status = GarmentStatus.DONE
-        session.add(garment)
+    processing = row.where(Garment.status == GarmentStatus.PROCESSING)
+    try:
+        with Image.open(garment.photo_path) as image:
+            cutout = remover.rem_background(image)
+            attributes = None if edited else recognizer.recognize_attributes(cutout)
+            embedding = embedder.embed_images([cutout])[0]
+            path = storage.save_cutout(cutout)
+
+        # A manual edit can finish while the models run. Keep the image results in either case.
+        session.execute(row.values(
+            embedding=embedding.astype(np.float32).tobytes(),
+            embedding_model=embedder.name,
+            cutout_path=str(path),
+            image_failed=False,
+        ))
+        if attributes is not None:
+            session.execute(processing.values(**attributes.model_dump(), status=GarmentStatus.DONE))
         session.commit()
     except Exception:
-        # A failed photo must not stop the worker, so the error ends here and is only logged.
         logger.exception("Processing failed for garment %s", garment_id)
-        session.rollback()  # discards half-written changes from the try block
-        garment.status = GarmentStatus.FAILED
-        session.add(garment)
+        session.rollback()
+        session.execute(row.values(image_failed=True))
+        session.execute(processing.values(status=GarmentStatus.FAILED))
         session.commit()
+
+
+def embed_missing(session, embedder, stop=None) -> int:
+    """Embed finished cutouts that have no vector from this model yet, and return how many were added.
+
+    Such garments come from before M5 or from an earlier embedding model. Search never finds them otherwise.
+    A set stop event ends the work early; the next start continues with the rest.
+    """
+    rows = session.exec(
+        select(Garment.id, Garment.cutout_path)
+        .where(Garment.cutout_path.is_not(None), Garment.embedding_model.is_distinct_from(embedder.name))
+        .order_by(Garment.id)
+    ).all()
+    added = 0
+    for garment_id, cutout_path in rows:
+        if stop is not None and stop.is_set():
+            break
+        try:
+            with Image.open(cutout_path) as cutout:
+                embedding = embedder.embed_images([cutout])[0]
+        except Exception:
+            # One unreadable file must not keep the others out of the search.
+            logger.exception("Embedding failed for garment %s", garment_id)
+            continue
+        # Only these two columns: a manual edit may be saved at the same time.
+        session.execute(update(Garment).where(Garment.id == garment_id).values(
+            embedding=embedding.astype(np.float32).tobytes(), embedding_model=embedder.name,
+        ))
+        session.commit()
+        added += 1
+    return added
 
 
 def correct_garment(session, garment, correction) -> Garment:
-    for field, value in correction.model_dump().items():
-        setattr(garment, field, value)
-    # A manual correction is final, even if the model had failed before.
-    garment.status = GarmentStatus.DONE
-    session.add(garment)
+    session.execute(update(Garment).where(Garment.id == garment.id).values(
+        **correction.model_dump(), status=GarmentStatus.DONE,
+    ))
     session.commit()
     session.refresh(garment)
     return garment

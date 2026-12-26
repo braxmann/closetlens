@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from wardrobe.api.dependencies import get_embedder
 from wardrobe.api.main import app, get_session, get_storage
@@ -72,7 +72,7 @@ def test_upload_returns_polling_icon_and_count(client):
     assert "1 Teil<" in html
 
 
-def test_edit_saves_correction_and_stops_polling(client):
+def test_edit_saves_correction_and_polls_until_the_image_is_there(client):
     upload(client)
     form = {"category": "pants", "main_color": "blue", "pattern": "solid", "brand": "null", "material": ""}
     response = client.post("/items/1", data=form, follow_redirects=False)
@@ -80,7 +80,12 @@ def test_edit_saves_correction_and_stops_polling(client):
 
     icon = client.get("/items/1/icon").text
     assert "Hose" in icon
-    assert "hx-trigger" not in icon  # done, so polling stops
+    assert "hx-trigger" in icon  # the worker still adds the image
+
+    with Session(client.engine) as session:
+        session.get(Garment, 1).cutout_path = "a.png"
+        session.commit()
+    assert "hx-trigger" not in client.get("/items/1/icon").text
 
 
 def test_edit_rejects_invalid_value(client):
@@ -121,3 +126,127 @@ def test_detail_shows_similar_garments(client):
     html = client.get("/items/1").text
     assert "Ähnliche Teile" in html
     assert 'id="garment-2"' in html
+
+
+def test_outfits_and_daily_wear(client):
+    from wardrobe.storage.database import GarmentStatus
+    with Session(client.engine) as session:
+        for i, category in enumerate(("shirt", "pants", "t-shirt", "sweater"), 1):
+            session.add(Garment(id=i, category=category, photo_path="sample", status=GarmentStatus.DONE))
+        session.commit()
+    response = client.get("/outfits?season=winter")
+    assert response.status_code == 200 and "Outfit 3" in response.text
+    assert response.text.index("Pullover") < response.text.index("Hemd")
+    assert client.get("/outfits?season=rain").status_code == 422
+    for _ in range(2):
+        response = client.post("/items/2/wear")
+    assert response.status_code == 200
+    assert response.text.count("Noch nie erfasst") == 3
+    assert "<td>1</td>" in response.text
+
+
+def test_viewer_waits_for_registered_drapes(client):
+    assert "fehlen exportierte Modelle" in client.get("/fitting").text
+    assert client.get("/fitting/body").status_code == 404
+    assert client.get("/fitting/mesh/1").status_code == 404
+
+
+def test_model_free_mode_rejects_try_on(client, monkeypatch):
+    monkeypatch.setenv("CLOSETLENS_MODELS", "0")
+    assert client.post("/try-on", data={"ids": "1"}).status_code == 503
+    assert "Lokal anprobieren" not in client.get("/outfits").text
+
+
+def test_try_on_without_a_photo_uses_the_demo_photo(client, tmp_path, monkeypatch):
+    from wardrobe.services import try_on
+    from wardrobe.storage.database import GarmentStatus, TryOnJob
+    picture = tmp_path / "demo.png"
+    Image.new("RGB", (4, 4)).save(picture)
+    (tmp_path / "model.safetensors").touch()
+    monkeypatch.setenv("CLOSETLENS_MODELS", "1")
+    monkeypatch.setattr(try_on, "PYTHON", picture)
+    monkeypatch.setattr(try_on, "WEIGHTS", tmp_path)
+    monkeypatch.setattr(try_on, "EXAMPLE", picture)
+    with Session(client.engine) as session:
+        session.add(Garment(id=1, category="shirt", photo_path="x", cutout_path=str(picture), status=GarmentStatus.DONE))
+        session.commit()
+    # Written by hand: the test client leaves out empty file fields, a browser sends them like this.
+    body = (
+        '--X\r\nContent-Disposition: form-data; name="ids"\r\n\r\n1\r\n'
+        '--X\r\nContent-Disposition: form-data; name="portrait"; filename=""\r\n'
+        'Content-Type: application/octet-stream\r\n\r\n\r\n--X--\r\n'
+    )
+    response = client.post("/try-on", content=body, follow_redirects=False,
+                           headers={"content-type": "multipart/form-data; boundary=X"})
+    assert response.status_code == 303
+    with Session(client.engine) as session:
+        job = session.exec(select(TryOnJob)).one()
+    assert (tmp_path / "try_on" / job.id / "person.jpg").is_file()
+
+
+def test_published_dress_can_be_selected(client, tmp_path):
+    from wardrobe.storage.database import GarmentStatus
+    folder = tmp_path / "fitting"
+    folder.mkdir()
+    for name in ("body.glb", "1.glb"):
+        (folder / name).touch()
+    with Session(client.engine) as session:
+        session.add(Garment(id=1, category="dress", photo_path="x", status=GarmentStatus.DONE))
+        session.commit()
+    html = client.get("/fitting").text
+    assert '<option value="/fitting/mesh/1" selected>' in html
+    assert "data-dress" in html
+
+
+def test_huge_portrait_is_rejected(client, tmp_path, monkeypatch):
+    from wardrobe.services import try_on
+    from wardrobe.storage.database import GarmentStatus
+    picture = tmp_path / "demo.png"
+    Image.new("RGB", (4, 4)).save(picture)
+    (tmp_path / "model.safetensors").touch()
+    monkeypatch.setenv("CLOSETLENS_MODELS", "1")
+    monkeypatch.setattr(try_on, "PYTHON", picture)
+    monkeypatch.setattr(try_on, "WEIGHTS", tmp_path)
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 4)  # 16 pixels are more than twice the limit
+    with Session(client.engine) as session:
+        session.add(Garment(id=1, category="shirt", photo_path="x", cutout_path=str(picture), status=GarmentStatus.DONE))
+        session.commit()
+    response = client.post("/try-on", data={"ids": "1"}, files={"portrait": ("p.jpeg", photo_bytes(), "image/jpeg")})
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("query, found", [
+    ("Hemd", True), ("rotes Hemd", True), ("Hemd rot", True), ("red shirt", True), ("gestreiftes", True),
+    ("blaues Hemd", False), ("rote Hose", False), ("  ", True), ("Hemden", True), ("Hosen", False),
+])
+def test_search_without_a_model_matches_every_word(client, query, found):
+    app.dependency_overrides[get_embedder] = lambda: None
+    with Session(client.engine) as session:
+        session.add(Garment(id=1, category="shirt", main_color="red", pattern="striped", photo_path="x"))
+        session.commit()
+    assert ('id="garment-1"' in client.get("/", params={"q": query}).text) == found
+
+
+def test_edited_garment_polls_until_its_image_arrives_or_fails(client):
+    from wardrobe.storage.database import GarmentStatus
+    with Session(client.engine) as session:
+        session.add(Garment(id=1, category="shirt", photo_path="x", status=GarmentStatus.DONE))
+        session.add(Garment(id=2, category="shirt", photo_path="x", status=GarmentStatus.DONE, image_failed=True))
+        session.add(Garment(id=3, category="shirt", photo_path="x", cutout_path="a.png", status=GarmentStatus.DONE))
+        session.commit()
+    assert "hx-get" in client.get("/items/1/icon").text
+    failed = client.get("/items/2/icon").text
+    assert "hx-get" not in failed and "Fehler" in failed
+    assert "hx-get" not in client.get("/items/3/icon").text
+
+
+@pytest.mark.parametrize("query", ["beiges Kleid", "beige Kleider", "Kleid beige", "beiger"])
+def test_search_without_a_model_knows_words_ending_in_e(client, query):
+    app.dependency_overrides[get_embedder] = lambda: None
+    with Session(client.engine) as session:
+        session.add(Garment(id=1, category="dress", main_color="beige", photo_path="x"))
+        session.add(Garment(id=2, category="pants", main_color="blue", photo_path="x"))
+        session.commit()
+    html = client.get("/", params={"q": query}).text
+    assert 'id="garment-1"' in html and 'id="garment-2"' not in html
+    assert 'id="garment-2"' in client.get("/", params={"q": "blaue Hosen"}).text

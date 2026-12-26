@@ -1,5 +1,7 @@
 {# One garment in the gallery. Used by the gallery, the upload response and the status polling. #}
-{% set busy = garment.status.value in ("pending", "processing") %}
+{# Edited by hand before its turn: already done, but the image still comes. #}
+{% set image_missing = garment.status.value == "done" and not garment.cutout_path and not garment.image_failed %}
+{% set busy = garment.status.value in ("pending", "processing") or image_missing %}
 <li class="icon" id="garment-{{ garment.id }}"
   {% if busy %}
     {# While the worker is busy, ask the server every 2 seconds for a fresh version of this icon.
@@ -12,7 +14,7 @@
       <img src="/thumbnails/{{ garment.cutout_path | filename }}" alt="{{ (garment.category or 'Kleidungsstück') | label }}">
     {% elif garment.status.value == "processing" %}
       <div class="placeholder"><span class="busy-line"></span></div>
-    {% elif garment.status.value == "failed" %}
+    {% elif garment.status.value == "failed" or garment.image_failed %}
       <div class="placeholder failed">Fehler</div>
     {% else %}
       <div class="placeholder">Wartet</div>
