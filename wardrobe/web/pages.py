@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from PIL import Image
-from pydantic import ValidationError
+from pydantic import BeforeValidator, ValidationError
 from sqlalchemy.dialects.sqlite import insert
 from sqlmodel import Session, func, select
 
@@ -176,12 +176,14 @@ def edit_save(
 
 
 @router.get("/outfits")
-def outfits(request: Request, season: Season | None = None, session: Session = Depends(get_session)):
+def outfits(
+    request: Request, season: Season | None = None,
+    session: Session = Depends(get_session), storage: FileStorage = Depends(get_storage),
+):
     season = season or current_season(date.today())
     garments = session.exec(select(Garment).where(Garment.status == GarmentStatus.DONE).order_by(Garment.id)).all()
     return templates.TemplateResponse(request, "outfits.html", {
-        "try_on_ready": models_enabled() and try_on.PYTHON.is_file() and (try_on.WEIGHTS / "model.safetensors").is_file(),
-        "example_available": try_on.EXAMPLE.is_file(), "outfits": suggestions(garments, season), "season": season,
+        "try_on_ready": try_on_ready(), "default_photo": default_photo(storage), "outfits": suggestions(garments, season), "season": season,
         "seasons": {"spring": "Frühling", "summer": "Sommer", "autumn": "Herbst", "winter": "Winter"},
     })
 
@@ -205,23 +207,44 @@ def statistics(request: Request, session: Session = Depends(get_session)):
     return templates.TemplateResponse(request, "statistics.html", {"rows": rows})
 
 
+def try_on_ready() -> bool:
+    return models_enabled() and try_on.is_installed()
+
+
+def default_photo(storage: FileStorage) -> Path | None:
+    """Who wears the clothes if no photo is sent along: the user, otherwise the demo person of FASHN."""
+    return next((path for path in (storage.person_photo, try_on.EXAMPLE) if path.is_file()), None)
+
+
+def chosen(upload: UploadFile | None) -> UploadFile | None:
+    """Browsers send an empty file field as an upload without a file name."""
+    return upload if upload is not None and upload.filename else None
+
+
+# The option "Nichts" in a select arrives as an empty text.
+GarmentIds = Annotated[list[int], BeforeValidator(lambda values: [value for value in values if value != ""]), Form(max_length=4)]
+
+
 @router.post("/try-on")
 def start_try_on(
-    ids: Annotated[list[int], Form()], portrait: UploadFile | None = None,
+    ids: GarmentIds = [], portrait: UploadFile | None = None,
+    shop_photo: UploadFile | None = None, region: Annotated[try_on.Region, Form()] = "tops",
+    photo_type: Annotated[try_on.PhotoType, Form()] = "model",
     session: Session = Depends(get_session), storage: FileStorage = Depends(get_storage),
 ):
-    if not models_enabled() or not try_on.PYTHON.is_file() or not (try_on.WEIGHTS / "model.safetensors").is_file():
+    """Own garments (ids), a garment from the internet (shop_photo) or both on one person."""
+    if not try_on_ready():
         raise HTTPException(503, "Die lokale Anprobe ist noch nicht eingerichtet.")
-    if len(ids) > 4 or len(ids) != len(set(ids)):
+    if len(ids) != len(set(ids)):
         raise HTTPException(422, "Ungültige Teileauswahl.")
     garments = [find_garment(session, key) for key in ids]
-    # Browsers send an empty file field as an upload without a file name.
-    if portrait is not None and not portrait.filename:
-        portrait = None
-    if portrait is None and not try_on.EXAMPLE.is_file():
+    portrait, shop_photo = chosen(portrait), chosen(shop_photo)
+    person = portrait.file if portrait else default_photo(storage)
+    if person is None:
         raise HTTPException(422, "Bitte ein Personenfoto auswählen.")
+    shop = try_on.ShopPhoto(shop_photo.file, region, photo_type) if shop_photo else None
     try:
-        job = try_on.queue_try_on(session, storage, garments, portrait.file if portrait else try_on.EXAMPLE)
+        job = try_on.queue_try_on(session, storage, garments, person, shop)
     except (ValueError, OSError, Image.DecompressionBombError) as exc:
         raise HTTPException(422, "Personenfoto oder Kleidungsbild fehlt oder ist unlesbar.") from exc
     return RedirectResponse(f"/try-on/{job.id}", status_code=303)
@@ -243,6 +266,43 @@ def try_on_image(job_id: str, session: Session = Depends(get_session), storage: 
     return FileResponse(storage.base_dir / "try_on" / job.id / "result.png", media_type="image/png")
 
 
+@router.get("/twin")
+def twin(request: Request, session: Session = Depends(get_session), storage: FileStorage = Depends(get_storage)):
+    garments = session.exec(select(Garment).where(Garment.status == GarmentStatus.DONE).order_by(Garment.id)).all()
+    return templates.TemplateResponse(request, "twin.html", {
+        "model": storage.twin_model.is_file(), "photo": storage.person_photo.is_file(), "try_on_ready": try_on_ready(),
+        "default_photo": default_photo(storage),
+        "wearable": [g for g in garments if g.cutout_path and try_on.CATEGORIES.get(g.category) in ("tops", "bottoms")],
+    })
+
+
+@router.get("/twin/model")
+def twin_model(storage: FileStorage = Depends(get_storage)):
+    return existing_file(storage.twin_model, "application/json")
+
+
+@router.get("/twin/photo")
+def twin_photo(storage: FileStorage = Depends(get_storage)):
+    response = existing_file(storage.person_photo, "image/jpeg")
+    response.headers["Cache-Control"] = "no-store"  # a deleted photo must not survive in the browser
+    return response
+
+
+@router.post("/twin/photo")
+def save_twin_photo(photo: UploadFile, storage: FileStorage = Depends(get_storage)):
+    try:
+        try_on.save_upright(photo.file, storage.person_photo)
+    except (OSError, Image.DecompressionBombError) as exc:
+        raise HTTPException(422, "Das Foto ist unlesbar.") from exc
+    return RedirectResponse("/twin", status_code=303)
+
+
+@router.post("/twin/photo/delete")
+def delete_twin_photo(storage: FileStorage = Depends(get_storage)):
+    storage.person_photo.unlink(missing_ok=True)
+    return RedirectResponse("/twin", status_code=303)
+
+
 @router.get("/fitting")
 def fitting(request: Request, session: Session = Depends(get_session), storage: FileStorage = Depends(get_storage)):
     folder = storage.base_dir / "fitting"
@@ -258,15 +318,15 @@ def fitting(request: Request, session: Session = Depends(get_session), storage: 
 
 @router.get("/fitting/body")
 def fitting_body(storage: FileStorage = Depends(get_storage)):
-    return fitting_file(storage.base_dir / "fitting/body.glb")
+    return existing_file(storage.base_dir / "fitting/body.glb", "model/gltf-binary")
 
 
 @router.get("/fitting/mesh/{garment_id}")
 def fitting_mesh(garment_id: int, storage: FileStorage = Depends(get_storage)):
-    return fitting_file(storage.base_dir / "fitting" / f"{garment_id}.glb")
+    return existing_file(storage.base_dir / "fitting" / f"{garment_id}.glb", "model/gltf-binary")
 
 
-def fitting_file(path: Path):
+def existing_file(path: Path, media_type: str) -> FileResponse:
     if not path.is_file():
         raise HTTPException(404)
-    return FileResponse(path, media_type="model/gltf-binary")
+    return FileResponse(path, media_type=media_type)

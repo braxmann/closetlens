@@ -2,10 +2,13 @@
 import json
 import logging
 import os
+import shutil
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 from threading import Event
 from time import monotonic
+from typing import BinaryIO, Literal
 from uuid import uuid4
 
 from PIL import Image, ImageOps
@@ -23,6 +26,33 @@ PYTHON = Path("data/m9/venv") / ("Scripts/python.exe" if os.name == "nt" else "b
 WEIGHTS = Path("data/m9/weights")
 EXAMPLE = Path("data/m9/fashn/examples/data/model.webp")
 MAX_RENDER_SECONDS = 30 * 60
+
+Region = Literal["tops", "bottoms", "one-pieces"]
+# FASHN wants to know what a garment photo shows: the garment alone, or someone wearing it.
+PhotoType = Literal["flat-lay", "model"]
+
+
+@dataclass
+class ShopPhoto:
+    """A garment the user does not own, for example a picture from an online shop."""
+    image: BinaryIO
+    region: Region
+    photo_type: PhotoType
+
+
+def is_installed() -> bool:
+    return PYTHON.is_file() and (WEIGHTS / "model.safetensors").is_file()
+
+
+def save_upright(photo: BinaryIO | Path, target: Path) -> None:
+    """Save as JPEG. Phones store "rotate this" as a note in the file, which is applied to the pixels here."""
+    with Image.open(photo) as image:
+        upright = ImageOps.exif_transpose(image).convert("RGB")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    # Written next to the target first, so an unreadable upload never destroys an existing photo.
+    temporary = target.with_suffix(".tmp")
+    upright.save(temporary, format="JPEG", quality=95)
+    temporary.replace(target)
 
 
 def layers_for(garments):
@@ -63,22 +93,33 @@ def render(folder: Path, stop: Event) -> GarmentStatus:
                 process.wait()
 
 
-def queue_try_on(session, storage, garments, portrait):
+def queue_try_on(session, storage, garments, portrait, shop: ShopPhoto | None = None) -> TryOnJob:
+    """Queue an outfit: garments from the wardrobe, a garment from a shop photo, or both together."""
     layers = layers_for(garments)
-    if not layers or any(not g.cutout_path or not Path(g.cutout_path).is_file() for g in layers):
-        raise ValueError("Für die Anprobe fehlen freigestellte Teile.")
+    if shop:
+        # The shop garment takes the place of an own one: a new top replaces the top, a dress replaces everything.
+        layers = [g for g in layers if {CATEGORIES[g.category], shop.region} == {"tops", "bottoms"}]
+    if not layers and not shop:
+        raise ValueError("No garment can be shown")
+    if any(not g.cutout_path or not Path(g.cutout_path).is_file() for g in layers):
+        raise ValueError("A garment has no cut-out picture yet")
     job = TryOnJob(id=uuid4().hex)
     folder = storage.base_dir / "try_on" / job.id
     folder.mkdir(parents=True)
     try:
-        with Image.open(portrait) as image:
-            ImageOps.exif_transpose(image).convert("RGB").save(folder / "person.jpg", quality=95)
-        pieces = [{"path": str(Path(g.cutout_path).resolve()), "category": CATEGORIES[g.category]} for g in layers]
+        save_upright(portrait, folder / "person.jpg")
+        pieces = [
+            {"path": str(Path(g.cutout_path).resolve()), "category": CATEGORIES[g.category], "photo_type": "flat-lay"}
+            for g in layers
+        ]
+        if shop:
+            picture = folder / "garment.jpg"
+            save_upright(shop.image, picture)
+            pieces.append({"path": str(picture.resolve()), "category": shop.region, "photo_type": shop.photo_type})
         (folder / "layers.json").write_text(json.dumps(pieces))
         session.add(job)
         session.commit()
     except Exception:
-        import shutil
         shutil.rmtree(folder)
         raise
     return job

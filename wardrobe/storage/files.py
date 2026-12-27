@@ -11,6 +11,15 @@ class FileStorage:
     def __init__(self, base_dir: Path = BASE_DIR):
         self.base_dir = base_dir
 
+    @property
+    def person_photo(self) -> Path:
+        """The user's own full-body photo for the try-on. There is only one, a new one replaces it."""
+        return self.base_dir / "twin" / "person.jpg"
+
+    @property
+    def twin_model(self) -> Path:
+        return self.base_dir / "twin" / "model.json"
+
     def _new_path(self, folder: str, suffix: str) -> Path:
         # Random names, because two uploads can share a file name like IMG_0001.jpeg.
         directory = self.base_dir / folder

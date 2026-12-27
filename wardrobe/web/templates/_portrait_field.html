@@ -1,0 +1,3 @@
+{# Who wears the outfit. Without a new photo it is the saved one, see default_photo() in pages.py. #}
+<label>{% if default_photo and default_photo.name == "person.jpg" %}Anderes Foto statt deinem (optional){% elif default_photo %}Personenfoto (optional, sonst Demofoto){% else %}Personenfoto{% endif %}
+  <input type="file" name="portrait" accept="image/*" {% if not default_photo %}required{% endif %}></label>

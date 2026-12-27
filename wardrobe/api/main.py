@@ -1,4 +1,5 @@
 import logging
+import mimetypes
 from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Event, Thread
@@ -74,6 +75,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+
+# Windows takes file types from its registry, where .js is often "text/plain". Browsers then refuse to run modules.
+mimetypes.add_type("text/javascript", ".js")
 
 # Make folders reachable by URL: /static/... for CSS and JS, /cutouts/... for the cut-out photos.
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

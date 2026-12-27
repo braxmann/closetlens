@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Mein Twin · Kleiderschrank{% endblock %}
+{% block content %}
+<header class="masthead"><h1>Mein Twin</h1></header>
+
+{% if model %}
+<section class="detail">
+  <div class="twin-view">
+    <canvas id="twin" aria-label="Drehbarer Körper mit deinen Maßen"></canvas>
+    <p id="twin-status" role="status">Körper wird geladen …</p>
+  </div>
+  <form class="properties" id="twin-form" data-model="/twin/model">
+    <fieldset class="chips"><legend class="section-title">Körperform</legend>
+      <label><input type="radio" name="sex" value="male" checked>Männlich</label>
+      <label><input type="radio" name="sex" value="female">Weiblich</label>
+    </fieldset>
+    <div class="field"><label for="height">Größe <output id="height-value" for="height"></output></label>
+      <input type="range" id="height" name="height" min="145" max="205" value="178"></div>
+    <div class="field"><label for="weight">Gewicht <output id="weight-value" for="weight"></output></label>
+      <input type="range" id="weight" name="weight" min="40" max="150" value="75"></div>
+    <p id="twin-hint" role="status"></p>
+    <details>
+      <summary>Maßband zur Hand? Dann wird es genauer</summary>
+      {% for name, text, low, high in [("chest", "Brust", 70, 160), ("waist", "Taille", 55, 160), ("hip", "Hüfte", 70, 170), ("inseam", "Innenbeinlänge", 55, 105)] %}
+      <div class="field"><label for="{{ name }}">{{ text }} in cm</label>
+        <input type="number" id="{{ name }}" name="{{ name }}" min="{{ low }}" max="{{ high }}" step="0.5" inputmode="decimal" data-known></div>
+      {% endfor %}
+    </details>
+    <div>
+      <h2 class="section-title">Schätzung</h2>
+      <dl id="measures"></dl>
+      <p class="hint">Bei etwa zwei von drei Menschen liegt das echte Maß innerhalb der Spanne. Deine Angaben bleiben in diesem Browser.</p>
+    </div>
+  </form>
+</section>
+<script type="module" src="/static/twin/page.js"></script>
+{% else %}
+<p>Für den 3D-Körper fehlt noch die Modelldatei. Auf dem PC einmal ausführen: <code>python -m scripts.build_twin</code></p>
+{% endif %}
+
+<section class="similar" id="photo">
+  <h2 class="section-title">Dein Foto für die Anprobe</h2>
+  <p>Am besten: ganzer Körper von vorn, enge Kleidung, ruhiger Hintergrund. Das Foto bleibt auf diesem Server.</p>
+  {% if photo %}
+  <img class="person" src="/twin/photo" alt="Dein gespeichertes Foto">
+  <form method="post" action="/twin/photo/delete"><button class="button">Foto löschen</button></form>
+  {% endif %}
+  <form class="sections" method="post" action="/twin/photo" enctype="multipart/form-data">
+    <label>{{ "Neues Foto" if photo else "Foto" }} <input type="file" name="photo" accept="image/*" required></label>
+    <button class="button">Speichern</button>
+  </form>
+</section>
+
+<section class="similar">
+  <h2 class="section-title">Teil aus dem Internet anprobieren</h2>
+  {% if try_on_ready %}
+  <form class="properties" method="post" action="/try-on" enctype="multipart/form-data">
+    <label>Bild des Teils <input type="file" name="shop_photo" accept="image/*" required></label>
+    <div class="field"><label for="region">Was ist es?</label>
+      <select id="region" name="region"><option value="tops">Oberteil oder Jacke</option><option value="bottoms">Hose oder Rock</option><option value="one-pieces">Kleid oder Einteiler</option></select></div>
+    <div class="field"><label for="photo_type">Was zeigt das Bild?</label>
+      <select id="photo_type" name="photo_type"><option value="model">Jemand trägt das Teil</option><option value="flat-lay">Nur das Teil</option></select></div>
+    {% if wearable %}
+    <div class="field"><label for="with">Dazu aus deinem Schrank</label>
+      <select id="with" name="ids"><option value="">Nichts</option>{% for g in wearable %}<option value="{{ g.id }}">{{ g.category | label }}{% if g.main_color %} · {{ g.main_color | label }}{% endif %} · {{ g.id }}</option>{% endfor %}</select>
+      <p class="hint">Ersetzt das neue Teil dieselbe Stelle, wird nur das neue gezeigt.</p></div>
+    {% endif %}
+    {% include "_portrait_field.html" %}
+    <div class="buttons"><button class="button">Anprobieren</button></div>
+  </form>
+  {% else %}
+  <p>Die Anprobe rechnet auf dem PC mit Grafikkarte und ist hier noch nicht eingerichtet.</p>
+  {% endif %}
+</section>
+{% endblock %}

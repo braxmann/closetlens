@@ -22,7 +22,7 @@ def main():
             garment = Image.new("RGB", rgba.size, "white")
             garment.paste(rgba, mask=rgba.getchannel("A"))
         person = pipeline(person_image=person, garment_image=garment, category=layer["category"],
-                          garment_photo_type="flat-lay", num_timesteps=20).images[0]
+                          garment_photo_type=layer["photo_type"], num_timesteps=20).images[0]
     person.save(args.folder / "result.tmp", format="PNG")
     (args.folder / "result.tmp").replace(args.folder / "result.png")
 

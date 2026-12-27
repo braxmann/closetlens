@@ -50,6 +50,7 @@ Die [Reviews vom 18. Dezember](docs/meilenstein-reviews.md) enthalten den aktuel
 | 3 2D-Anprobe | **M9** Try-on auf meinem Foto | Outfitformular und Warteschlange vorhanden, Bildabnahme offen |
 | | **M9b** Browser-Erweiterung für Vinted | Größenprüfung vorhanden, Anprobe-Bild offen |
 | | **M9c** Bestes Angebot auf Vinted finden | Suche per Foto oder Link vorhanden, Prüfung im Alltag offen |
+| | **M9d** Mein Twin | 3D-Körper aus Größe und Gewicht, fremde Teile auf meinem Foto; echter Bildlauf am PC offen |
 | 4 3D-Anprobe | **M10** Schnittmuster aus Maßen | T-Shirt-Schnittmuster aus meinen Maßen (Mac) |
 | | **M11** Drapieren | das T-Shirt in 3D simuliert (PC) |
 | | **M12** Mein Körper | SMPL-X und Anny an meine Maßband-Werte angepasst und verglichen, T-Shirt darauf |
@@ -383,6 +384,32 @@ Quellen: Maße in cm aus der Beschreibung, gleiche Marke, Etikett.
 - Verkäuferbewertung und Fotozahl sind nur an nachgebauten Seiten getestet.
 
 **Noch offen:** die ganze Suche auf dem echten Vinted (bisher nur Nachbau), Bildähnlichkeit an echten Vinted-Fotos prüfen und die Fake-Faktoren an Fällen, bei denen ich die Wahrheit kenne.
+
+### M9d – Mein Twin
+**Neu:** Regression mit Unsicherheit, bedingte Normalverteilung, Hauptrichtungen einer Körperform, dieselbe Rechnung in Python und JavaScript.
+**Ziel:** Ein Körper mit meinen Maßen ohne Maßband, und eigene wie fremde Teile auf meinem Foto.
+**Umgesetzt (Dez 2026)** auf der Seite „Mein Twin“:
+- **Größe und Gewicht reichen für den Anfang.** Gelernt an 2.018 gescannten Menschen ([BodyM](https://registry.opendata.aws/bodym/)), geprüft an
+  487 anderen. Mittlerer Fehler je nach Gruppe: Brust 2,8 bis 3,1 cm, Taille 3,2 bis 3,4, Hüfte 1,9 bis 2,3, Innenbein 1,8.
+- **Jedes Maß hat eine Spanne.** Sie sagt, wie stark sich Menschen gleicher Größe und gleichen Gewichts unterscheiden. Nachgezählt: 63 bis 79 %
+  der echten Werte liegen darin, erwartet wären 68 %.
+- **Ein Maß vom Maßband verbessert auch die anderen.** Wer mehr Taille hat als geschätzt, hat meist auch mehr Brust. Genau das rechnet die
+  bedingte Normalverteilung aus (`predict` in `wardrobe/twin/statistics.py`).
+- **Vom Maß zum Körper:** Aus 1.200 zufälligen Anny-Körpern je Geschlecht lernt `shape.py`, wohin jeder Punkt wandert, wenn ein Maß um 1 cm
+  wächst. Ein Maßband auf dem Mesh prüft nach, sechs Korrekturrunden treffen jedes Maß genau.
+- **Der Browser rechnet.** Python bereitet nur die Datei vor (`scripts.build_twin`, 2,5 MB). So reagiert der Körper sofort, und meine Angaben
+  verlassen das Gerät nicht. Ein Test vergleicht beide Rechnungen.
+- **Anprobe fremder Teile:** Bild aus dem Internet hochladen, auf Wunsch mit einem Teil aus meinem Schrank. Mein Foto speichere ich einmal.
+
+**Foto statt Maßband? Gemessen und erst einmal weggelassen.** Umrisse von vorn und der Seite senken den mittleren Fehler im Labor von 1,8 auf 1,4 cm,
+bei Handyfotos im Alltag nur von 2,0 auf 1,85 cm. Die Taille wird dort gar nicht besser (3,6 cm). Vermutlich liegt
+es an der Kamera: Mit künstlich gekippten Umrissen im Training wurde das Ergebnis besser, ganz ausgeglichen war es damit nicht.
+Einmal die Taille messen senkt den Fehler stärker, auf 1,5 cm.
+
+**Grenzen:** BodyM darf nur nicht-kommerziell genutzt werden, die Modelldatei liegt deshalb unter `data/`. Der Körper hat meine Maße, aber
+nicht mein Gesicht und nicht meine Haltung. Für die Schnittmuster-Simulation bleibt der Körpervergleich aus M12.
+
+**Noch offen:** der erste echte Bildlauf auf dem PC (M9) und ein Knopf in der Erweiterung, der das Artikelfoto direkt an die Anprobe schickt.
 
 ## Stufe 4 – 3D-Anprobe mit Schnittmustern
 

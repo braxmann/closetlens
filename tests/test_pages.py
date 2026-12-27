@@ -1,3 +1,4 @@
+import json
 from io import BytesIO
 
 import numpy as np
@@ -250,3 +251,98 @@ def test_search_without_a_model_knows_words_ending_in_e(client, query):
     html = client.get("/", params={"q": query}).text
     assert 'id="garment-1"' in html and 'id="garment-2"' not in html
     assert 'id="garment-2"' in client.get("/", params={"q": "blaue Hosen"}).text
+
+
+@pytest.fixture
+def try_on_installed(tmp_path, monkeypatch):
+    """The try-on seems to be set up and has a demo person. Nothing is rendered, because no worker runs."""
+    from wardrobe.services import try_on
+    demo = tmp_path / "demo.png"
+    Image.new("RGB", (8, 4)).save(demo)
+    (tmp_path / "model.safetensors").touch()
+    monkeypatch.setenv("CLOSETLENS_MODELS", "1")
+    monkeypatch.setattr(try_on, "PYTHON", demo)
+    monkeypatch.setattr(try_on, "WEIGHTS", tmp_path)
+    monkeypatch.setattr(try_on, "EXAMPLE", demo)
+
+
+def queued_job(client, tmp_path):
+    """(size of the person photo, layers) of the only job."""
+    from wardrobe.storage.database import TryOnJob
+    with Session(client.engine) as session:
+        folder = tmp_path / "try_on" / session.exec(select(TryOnJob)).one().id
+    with Image.open(folder / "person.jpg") as person:
+        return person.size, json.loads((folder / "layers.json").read_text())
+
+
+def add_garments(client, tmp_path, *categories):
+    from wardrobe.storage.database import GarmentStatus
+    Image.new("RGBA", (4, 4)).save(tmp_path / "cutout.png")
+    with Session(client.engine) as session:
+        for key, category in enumerate(categories, start=1):
+            session.add(Garment(id=key, category=category, photo_path="x", cutout_path=str(tmp_path / "cutout.png"),
+                                status=GarmentStatus.DONE))
+        session.commit()
+
+
+def test_twin_page_without_the_model_file(client):
+    assert "scripts.build_twin" in client.get("/twin").text
+    assert client.get("/twin/model").status_code == 404
+
+
+def test_twin_page_with_the_model_file(client, tmp_path):
+    (tmp_path / "twin").mkdir()
+    (tmp_path / "twin/model.json").write_text("{}")
+    assert 'id="twin-form"' in client.get("/twin").text
+    assert client.get("/twin/model").json() == {}
+
+
+def test_own_photo_is_saved_replaced_and_deleted(client):
+    assert client.get("/twin/photo").status_code == 404
+    client.post("/twin/photo", files={"photo": ("me.jpeg", photo_bytes(), "image/jpeg")})
+    saved = client.get("/twin/photo")
+    assert saved.headers["cache-control"] == "no-store"
+    assert client.post("/twin/photo", files={"photo": ("me.jpeg", b"not a photo")}).status_code == 422
+    assert client.get("/twin/photo").content == saved.content  # the bad upload did not destroy the good photo
+    client.post("/twin/photo/delete")
+    assert client.get("/twin/photo").status_code == 404
+    assert client.post("/twin/photo/delete", follow_redirects=False).status_code == 303
+
+
+def test_sideways_phone_photo_is_stored_upright(client):
+    buffer, exif = BytesIO(), Image.Exif()
+    exif[0x0112] = 6  # orientation: turn by 90 degrees to display
+    Image.new("RGB", (40, 20)).save(buffer, format="JPEG", exif=exif)
+    client.post("/twin/photo", files={"photo": ("me.jpeg", buffer.getvalue(), "image/jpeg")})
+    with Image.open(BytesIO(client.get("/twin/photo").content)) as image:
+        assert image.size == (20, 40) and not image.getexif()
+
+
+@pytest.mark.parametrize("region, own, shown", [
+    ("tops", "", ["tops"]),
+    ("tops", "2", ["bottoms", "tops"]),       # own pants with the new top
+    ("tops", "1", ["tops"]),                  # the new top replaces the own one
+    ("one-pieces", "2", ["one-pieces"]),      # a dress replaces everything
+])
+def test_shop_garment_with_own_garments(client, tmp_path, try_on_installed, region, own, shown):
+    add_garments(client, tmp_path, "shirt", "pants")
+    client.post("/twin/photo", files={"photo": ("me.jpeg", photo_bytes(), "image/jpeg")})
+    response = client.post(
+        "/try-on", data={"ids": own, "region": region, "photo_type": "model"},
+        files={"shop_photo": ("shop.jpeg", photo_bytes(), "image/jpeg")}, follow_redirects=False,
+    )
+    assert response.status_code == 303
+    size, layers = queued_job(client, tmp_path)
+    assert size == (4, 4)  # the saved photo, not the demo person (8 x 4)
+    assert [layer["category"] for layer in layers] == shown
+    assert [layer["photo_type"] for layer in layers] == ["flat-lay"] * (len(shown) - 1) + ["model"]
+
+
+@pytest.mark.parametrize("data, files", [
+    ({"ids": ""}, {}),
+    ({"region": "hats"}, {"shop_photo": ("shop.jpeg", photo_bytes())}),
+    ({}, {"shop_photo": ("shop.jpeg", b"not a photo")}),
+])
+def test_useless_try_on_requests_leave_nothing_behind(client, tmp_path, try_on_installed, data, files):
+    assert client.post("/try-on", data=data, files=files).status_code == 422
+    assert not list((tmp_path / "try_on").glob("*"))
