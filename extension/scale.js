@@ -1,8 +1,9 @@
 // One scale for all sizes: the body girth in cm that a label is made for. Pure functions, so Node can test them.
 //
 // "M", "FR 40" and "W29" cannot be compared with each other, but each one stands for a range of chests or waists.
-// The tables are rounded averages of the body charts of 14 brands (Zara, H&M, Mango, ASOS, Nike, Adidas, Levi's ...), 5 to 11 per table,
-// collected by github.com/rustykuntz/womens-dress-size-chart-2026 (CC0) and github.com/MoMalley254/clothes-size-converter (ISC).
+// The tables are rounded averages of the body charts of 14 brands (Zara, H&M, Mango, ASOS, Nike, Adidas, Levi's ...),
+// 5 to 11 per table, collected by github.com/rustykuntz/womens-dress-size-chart-2026 (CC0) and
+// github.com/MoMalley254/clothes-size-converter (ISC).
 // Brands differ by several cm, so a label is always a range and never one number.
 
 /** Read a table at any position. Between two entries on a straight line, beyond the ends with the last step. */
