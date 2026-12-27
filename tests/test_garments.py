@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from io import BytesIO
 from pathlib import Path
 from threading import Event
@@ -163,6 +164,28 @@ def test_try_on_queue_finishes_with_stub_renderer(session, storage, monkeypatch)
     assert [path.name for path in sorted(calls[0].iterdir())] == ["layers.json", "result.png"]
     assert not try_on.process_next_try_on(session, storage, Event())
     assert len(calls) == 1
+
+
+def test_worker_frees_the_card_only_while_a_try_on_renders(session, storage, monkeypatch):
+    session.add(TryOnJob(id="job"))
+    session.commit()
+    (storage.base_dir / "try_on" / "job").mkdir(parents=True)
+    stop, events = Event(), []
+
+    @contextmanager
+    def free_card():
+        events.append("free")
+        yield
+        events.append("back")
+
+    def stub_render(folder, stop):
+        events.append("render")
+        return GarmentStatus.DONE
+
+    monkeypatch.setattr(try_on, "render", stub_render)
+    monkeypatch.setattr(stop, "wait", lambda seconds: stop.set())  # the queue is empty
+    run_worker(session.get_bind(), storage, FakeBackgroundRemover(), FakeRecognizer(), FakeEmbedder(), stop, free_card)
+    assert events == ["free", "render", "back"]
 
 
 def test_garment_edited_before_processing_still_gets_image_results(session, storage):

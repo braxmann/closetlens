@@ -1,6 +1,7 @@
 """The web server: starts the worker and puts API and pages together. Start with: uvicorn wardrobe.api.main:app"""
 import mimetypes
 from contextlib import asynccontextmanager
+from functools import partial
 from http import HTTPStatus
 from threading import Event, Thread
 
@@ -30,6 +31,7 @@ async def lifespan(app: FastAPI):
     from wardrobe.jobs.worker import reset_stuck_garments, run_worker
     from wardrobe.models.background_remover import RembgBackgroundRemover
     from wardrobe.models.embedder import MARQO, OpenClipEmbedder
+    from wardrobe.models.graphics_card import freed_card
     from wardrobe.models.recognizers import best_local_recognizer
 
     with Session(engine) as session:
@@ -45,7 +47,10 @@ async def lifespan(app: FastAPI):
     app.state.embedder = embedder
 
     stop = Event()
-    thread = Thread(target=run_worker, args=(engine, storage, remover, recognizer, embedder, stop), daemon=True)
+    # The zero-shot recognizer has no model of its own, it only uses the embedder.
+    card_users = [model for model in (remover, embedder, recognizer) if hasattr(model, "leave_card")]
+    free_card = partial(freed_card, *card_users)
+    thread = Thread(target=run_worker, args=(engine, storage, remover, recognizer, embedder, stop, free_card), daemon=True)
     thread.start()
 
     try:

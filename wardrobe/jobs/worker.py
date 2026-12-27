@@ -1,4 +1,5 @@
 import logging
+from contextlib import nullcontext
 from threading import Event
 
 from sqlalchemy import Engine, and_, or_, update
@@ -53,6 +54,7 @@ def run_worker(
     recognizer: AttributeRecognizer,
     embedder: Embedder,
     stop: Event,
+    free_card=nullcontext,
 ) -> None:
     prefer_try_on = True
     embeddings_checked = interrupted = False
@@ -68,7 +70,7 @@ def run_worker(
                     embed_missing(session, embedder, stop)
                     embeddings_checked = True  # only now, so a database error leads to another try
                     continue
-                if prefer_try_on and process_next_try_on(session, storage, stop):
+                if prefer_try_on and process_next_try_on(session, storage, stop, free_card):
                     prefer_try_on = False
                     continue
                 garment = next_pending(session)
@@ -76,7 +78,7 @@ def run_worker(
                     process_garment(session, storage, garment, remover, recognizer, embedder)
                     prefer_try_on = True
                     continue
-                if not prefer_try_on and process_next_try_on(session, storage, stop):
+                if not prefer_try_on and process_next_try_on(session, storage, stop, free_card):
                     continue
         except Exception:
             # For example a locked database. Without this the thread would end and every later upload would wait forever.
