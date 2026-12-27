@@ -14,8 +14,8 @@ def open_upright(source: BinaryIO | Path) -> Image.Image:
     try:
         with Image.open(source) as image:
             return ImageOps.exif_transpose(image)
-    # SyntaxError is what Pillow raises for some damaged PNG files.
-    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as error:
+    # Pillow has no common error for damaged files. Odd camera data alone can raise struct.error or TypeError.
+    except Exception as error:
         raise UnreadableImage(str(error)) from error
 
 

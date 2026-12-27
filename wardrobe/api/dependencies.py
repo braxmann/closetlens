@@ -35,7 +35,7 @@ def find_garment(garment_id: int, session: Session = Depends(get_session)) -> Ga
     """The garment whose number is in the address, or an answer 404."""
     garment = session.get(Garment, garment_id)
     if garment is None:
-        raise HTTPException(status_code=404, detail="Garment not found")
+        raise HTTPException(status_code=404, detail="Dieses Teil gibt es nicht.")
     return garment
 
 

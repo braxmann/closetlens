@@ -1,18 +1,18 @@
 """The web server: starts the worker and puts API and pages together. Start with: uvicorn wardrobe.api.main:app"""
 import mimetypes
 from contextlib import asynccontextmanager
+from http import HTTPStatus
 from threading import Event, Thread
-from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exception_handlers import http_exception_handler
-from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from wardrobe.api import garments
 from wardrobe.api.dependencies import get_engine, models_enabled, storage
+from wardrobe.api.protection import reason_to_refuse
 from wardrobe.images import UnreadableImage
 from wardrobe.web import pages
 from wardrobe.web.templating import STATIC_DIR, templates
@@ -71,12 +71,9 @@ app.include_router(pages.router)
 
 
 @app.middleware("http")
-async def only_own_forms(request: Request, call_next):
-    """There is no login, so another website must not send forms to this server through the user's browser."""
-    origin = request.headers.get("origin")  # browsers always add it to a form from somewhere else
-    if request.method == "POST" and origin and urlsplit(origin).netloc != request.headers.get("host"):
-        return JSONResponse({"detail": "Requests from other websites are not allowed"}, status_code=403)
-    return await call_next(request)
+async def keep_other_websites_out(request: Request, call_next):
+    reason = reason_to_refuse(request)
+    return await show_error(request, HTTPException(403, reason)) if reason else await call_next(request)
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -85,6 +82,8 @@ async def show_error(request: Request, error: StarletteHTTPException):
     if "text/html" not in request.headers.get("accept", ""):
         return await http_exception_handler(request, error)
     message = error.detail if isinstance(error.detail, str) else "Diese Angaben kann ich nicht speichern."
+    if message == HTTPStatus(error.status_code).phrase:  # the English default of an error without its own text
+        message = "Diese Seite gibt es nicht." if error.status_code == 404 else "Das hat nicht geklappt."
     return templates.TemplateResponse(request, "error.html", {"message": message}, status_code=error.status_code)
 
 

@@ -1,9 +1,10 @@
 import json
+import struct
 from io import BytesIO
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageOps
 from sqlmodel import Session, select
 
 from tests.conftest import photo_bytes
@@ -35,11 +36,10 @@ def test_empty_gallery(client):
     assert "0 Teile" in response.text
 
 
-def test_upload_returns_polling_icon_and_count(client):
+def test_upload_returns_one_polling_icon(client):
     html = upload(client)
-    assert 'id="garment-1"' in html
+    assert 'id="garment-1"' in html and html.count("<li") == 1  # the page counts the icons itself
     assert 'hx-trigger="every 2s"' in html  # still pending, so it keeps asking
-    assert "1 Teil<" in html
 
 
 def test_edit_saves_correction_and_polls_until_the_image_is_there(client):
@@ -277,6 +277,14 @@ def test_sideways_phone_photo_is_stored_upright(client):
         assert image.size == (20, 40) and not image.getexif()
 
 
+def test_photo_with_broken_camera_data_is_refused_politely(client, monkeypatch):
+    def broken(image):
+        raise struct.error("required argument is not an integer")  # what Pillow does with some EXIF data
+
+    monkeypatch.setattr(ImageOps, "exif_transpose", broken)
+    assert client.post("/twin/photo", files={"photo": ("me.jpeg", photo_bytes(), "image/jpeg")}).status_code == 422
+
+
 @pytest.mark.parametrize("region, own, shown", [
     ("tops", "", ["tops"]),
     ("tops", "2", ["bottoms", "tops"]),       # own pants with the new top
@@ -325,12 +333,24 @@ def test_forms_from_other_websites_are_refused(client):
     assert client.get("/twin/photo").status_code == 200
 
 
+@pytest.mark.parametrize("host, allowed", [
+    ("192.168.178.20:8001", True), ("[fe80::1]:8001", True), ("localhost:8001", True), ("mein-pc", True),
+    ("mein-pc.fritz.box:8001", True), ("Mein-PC.local", True), ("schrank.example", True),
+    ("evil.example:8001", False), ("192.168.178.20.evil.example", False), ("evil-fritz.box", False), ("[1", False),
+])
+def test_server_only_answers_to_names_from_the_home_network(client, monkeypatch, host, allowed):
+    """Otherwise a website could point its own name at this server and read the photo (DNS rebinding)."""
+    monkeypatch.setenv("CLOSETLENS_HOSTS", "other.example, Schrank.example")
+    assert client.get("/", headers={"host": host}).status_code == (200 if allowed else 403)
+
+
 def test_people_get_a_readable_error_page(client):
     page = client.get("/items/99", headers={"accept": "text/html"})
     assert page.status_code == 404 and "Hoppla" in page.text
     broken = client.post("/twin/photo", files={"photo": ("me.jpeg", b"x")}, headers={"accept": "text/html"})
     assert broken.status_code == 422 and "JPEG oder PNG" in broken.text
-    assert client.get("/items/99").json() == {"detail": "Garment not found"}
+    assert client.get("/items/99").json() == {"detail": "Dieses Teil gibt es nicht."}
+    assert "Diese Seite gibt es nicht." in client.get("/nowhere", headers={"accept": "text/html"}).text
 
 
 def test_edit_form_preselects_nothing_before_recognition(client):

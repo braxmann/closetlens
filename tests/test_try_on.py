@@ -67,6 +67,23 @@ def test_renderer_does_not_share_the_process_group_of_the_server(renderer, tmp_p
         assert try_on.render(tmp_path, Event()) == GarmentStatus.DONE
 
 
+def test_photo_saved_twice_at_the_same_time(tmp_path, monkeypatch):
+    """The second upload starts while the first one is writing its file."""
+    source, target = tmp_path / "source.png", tmp_path / "person.jpg"
+    Image.new("RGB", (4, 4)).save(source)
+    save, nested = Image.Image.save, []
+
+    def save_with_interruption(image, *args, **options):
+        save(image, *args, **options)
+        if not nested:
+            nested.append(True)
+            try_on.save_photo(source, target)
+
+    monkeypatch.setattr(Image.Image, "save", save_with_interruption)
+    try_on.save_photo(source, target)
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["person.jpg", "source.png"]
+
+
 # Stands in for FASHN: puts the top left pixel of the garment on the person, one row per call.
 FAKE_FASHN = """
 from types import SimpleNamespace
@@ -74,7 +91,7 @@ class TryOnPipeline:
     def __init__(self, weights_dir, device=None):
         self.row = 0
     def __call__(self, person_image, garment_image, category, garment_photo_type, num_timesteps):
-        assert garment_image.mode == "RGB"
+        assert garment_image.mode == "RGB" and garment_photo_type == ("model" if self.row else "flat-lay")
         person_image.putpixel((0, self.row), garment_image.getpixel((0, 0)))
         self.row += 1
         return SimpleNamespace(images=[person_image])
@@ -88,7 +105,7 @@ def test_renderer_script_wears_all_layers_on_one_person(tmp_path):
     Image.new("RGBA", (4, 4), (0, 0, 0, 0)).save(tmp_path / "cutout.png")
     Image.new("RGB", (4, 4), (255, 0, 0)).save(tmp_path / "shop.png")
     (tmp_path / "layers.json").write_text(json.dumps([
-        {"path": str(tmp_path / "cutout.png"), "category": "bottoms", "photo_type": "flat-lay"},
+        {"path": str(tmp_path / "cutout.png"), "category": "bottoms"},  # queued by an older version
         {"path": str(tmp_path / "shop.png"), "category": "tops", "photo_type": "model"},
     ]))
     command = [sys.executable, "-m", "scripts.app.render_try_on", str(tmp_path), str(tmp_path)]

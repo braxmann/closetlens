@@ -53,9 +53,13 @@ def save_photo(photo: BinaryIO | Path, target: Path) -> None:
     """Save as JPEG. Raises UnreadableImage before anything is written, so a bad upload never replaces a good photo."""
     image = on_white(open_upright(photo))
     target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_suffix(".tmp")
-    image.save(temporary, format="JPEG", quality=95)
-    temporary.replace(target)
+    # A name of its own, because a double click on "Speichern" saves twice at the same time.
+    temporary = target.with_name(f"{uuid4().hex}.tmp")
+    try:
+        image.save(temporary, format="JPEG", quality=95)
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def layers_for(garments):

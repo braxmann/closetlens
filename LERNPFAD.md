@@ -432,6 +432,12 @@ Testset bis zum Feintuning, und schrieben dieselben Ergebnisse.
 **Verworfen:** die Skripte zu einem einzigen Programm mit Unterbefehlen zusammenzulegen. Dann bräuchte jeder Aufruf alle Bibliotheken, und FASHN
 und GarmentCode laufen absichtlich in eigenen Umgebungen.
 
+**Zweiter Durchgang:** Ein Maß wie 84,3 cm wurde auf der Twin-Seite still ignoriert, ein Doppelklick beim Speichern des Fotos konnte abstürzen, und
+manche Fotos mit kaputten Kameradaten auch. Dazu eine Lücke, die es schon länger gab: **DNS-Rebinding.** Eine fremde Webseite lässt ihren Namen nach
+dem Laden auf meinen Server zeigen und kann dann mitlesen, auch mein Foto. Der Browser schickt aber den fremden Namen mit. Deshalb antwortet der Server
+nur noch auf IP-Adressen und Heimnetz-Namen (`wardrobe/api/protection.py`). Ein Tailscale-Name muss in `CLOSETLENS_HOSTS` stehen.
+**Verworfen:** eine feste Liste erlaubter Adressen. Bekommt der PC eine neue IP-Adresse, wäre das Handy ausgesperrt.
+
 ## Stufe 4 – 3D-Anprobe mit Schnittmustern
 
 Ersetzt die frühere grobe Avatar-Planung (LHM, 2D-Anprobe → Avatar). Ausführliche Recherche mit Quellen: Browser-Seite

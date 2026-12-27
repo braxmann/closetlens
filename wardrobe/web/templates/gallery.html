@@ -51,11 +51,18 @@
       hx-target="#icons" hx-swap="afterbegin" hx-on::before-request="this.querySelector('[role=alert]').textContent = ''"
       hx-on::response-error="this.querySelector('[role=alert]').textContent = 'Dieses Bild kann ich nicht lesen. Nimm ein JPEG oder PNG.'"
       hx-on::send-error="this.querySelector('[role=alert]').textContent = 'Der Server ist nicht erreichbar.'"
-      hx-on::after-request="this.reset()">
+      hx-on::after-request="this.reset(); countGarments()">
   <input id="photo" name="photo" type="file" accept="image/*" hidden>
   <button type="button" aria-label="Foto hinzufügen" title="Foto hinzufügen"
           onclick="document.getElementById('photo').click()">+</button>
   <span class="htmx-indicator">Wird hochgeladen…</span>
   <span class="upload-error" role="alert"></span>
 </form>
+<script>
+  // Counted here, because the server does not know which filter the new garment is shown under.
+  function countGarments() {
+    const count = document.querySelectorAll("#icons > li").length;
+    document.querySelector("#count").textContent = `${count} ${count === 1 ? "Teil" : "Teile"}`;
+  }
+</script>
 {% endblock %}

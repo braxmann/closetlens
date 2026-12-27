@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
 from fastapi.responses import RedirectResponse
 from pydantic import ValidationError
-from sqlmodel import Session, func, select
+from sqlmodel import Session, select
 
 from wardrobe.api.dependencies import find_garment, get_embedder, get_session, get_storage
 from wardrobe.models.attributes import GarmentAttributes
@@ -75,9 +75,8 @@ def upload(
     storage: FileStorage = Depends(get_storage),
 ):
     garment = create_garment(session, storage, photo.file.read())
-    total = session.exec(select(func.count()).select_from(Garment)).one()
     # Only the new icon goes back; htmx puts it at the start of the icon grid.
-    return templates.TemplateResponse(request, "upload_result.html", {"garment": garment, "total": total})
+    return templates.TemplateResponse(request, "_icon.html", {"garment": garment})
 
 
 @router.get("/items/{garment_id}/icon")

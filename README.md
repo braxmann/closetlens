@@ -27,7 +27,7 @@ Every model sits behind a small Python interface (`typing.Protocol`), so I can s
 
 | Folder | Content |
 |---|---|
-| `wardrobe/api/` | the web server: startup, JSON API, shared dependencies |
+| `wardrobe/api/` | the web server: startup, JSON API, shared dependencies, protection against other websites |
 | `wardrobe/web/` | HTML pages (one file per area in `pages/`), templates, CSS and JavaScript |
 | `wardrobe/services/` | the rules: garments, outfits, try-on jobs |
 | `wardrobe/jobs/` | the worker that runs the models one after the other |
@@ -75,7 +75,7 @@ python3.12 -m venv .venv
 
 On a Mac the models are off by default, so uploads just wait in the database. Put `CLOSETLENS_MODELS=1` in front of the last command to turn them on.
 
-Then open <http://127.0.0.1:8001>, or `http://<IP of your computer>:8001` on a phone in the same Wi-Fi. There is no login, so keep it inside your home network.
+Then open <http://127.0.0.1:8001>, or `http://<IP of your computer>:8001` on a phone in the same Wi-Fi. There is no login, so keep it inside your home network. The app only answers to IP addresses and home network names such as `my-pc.local`. If you use another name, for example with Tailscale, start it with `CLOSETLENS_HOSTS=that.name`.
 
 My fine-tuned weights are not in the repo. Without them the app falls back to zero-shot recognition.
 
