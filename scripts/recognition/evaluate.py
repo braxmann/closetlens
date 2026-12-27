@@ -1,23 +1,20 @@
 """Evaluate one recognizer run against the frozen test set and write data/evaluation/<run>_report.md.
 
-Run from the project root: .venv/bin/python -m scripts.evaluate --run qwen2.5vl-3b
+Run from the project root: .venv/bin/python -m scripts.recognition.evaluate --run qwen2.5vl-3b
 With --set validation it reads <run>_validation.jsonl and writes <run>_validation_report.md.
 """
 import argparse
 
 import pandas as pd
 
-from scripts.make_audit_sheets import AUDIT_DIR
-from scripts.run_recognizer import SET_PATHS, result_path
+from wardrobe.evaluation.dataset import SET_PATHS
 from wardrobe.evaluation.metrics import (
     answer_distribution, confusion, join, label_noise, load_predictions, per_class, summary,
 )
+from wardrobe.evaluation.runs import RESULTS_DIR, report_block, result_path
 
-AUDIT_RESULT_PATH = AUDIT_DIR / "audit_claude.csv"
-
-
-def block(title: str, table: pd.DataFrame) -> str:
-    return f"## {title}\n\n```\n{table.to_string(float_format=lambda value: f'{value:.2f}')}\n```\n"
+# The filled-in sheets from scripts/dataset/make_audit_sheets.py.
+AUDIT_RESULT_PATH = RESULTS_DIR / "audit/audit_claude.csv"
 
 
 def main() -> None:
@@ -34,14 +31,14 @@ def main() -> None:
     tested = predictions[predictions["id"].isin(test_set["id"])]
 
     sections = [f"# Evaluation: {args.run} ({args.set} set)\n"]
-    sections.append(block("Summary (accuracy and macro-F1 on answered cases)", summary(joined)))
+    sections.append(report_block("Summary (accuracy and macro-F1 on answered cases)", summary(joined)))
     if AUDIT_RESULT_PATH.exists():
-        sections.append(block("Label noise from the audit", label_noise(pd.read_csv(AUDIT_RESULT_PATH))))
+        sections.append(report_block("Label noise from the audit", label_noise(pd.read_csv(AUDIT_RESULT_PATH))))
     for attribute in test_set["attribute"].unique():
-        sections.append(block(f"{attribute}: per class", per_class(joined, attribute)))
-        sections.append(block(f"{attribute}: confusion matrix", confusion(joined, attribute)))
+        sections.append(report_block(f"{attribute}: per class", per_class(joined, attribute)))
+        sections.append(report_block(f"{attribute}: confusion matrix", confusion(joined, attribute)))
     for attribute in ["material", "pattern"]:
-        sections.append(block(f"{attribute} (no ground truth): answers per category", answer_distribution(tested, test_set, attribute)))
+        sections.append(report_block(f"{attribute} (no ground truth): answers per category", answer_distribution(tested, test_set, attribute)))
     seconds = tested["seconds"]
     sections.append(
         f"## Runtime\n\n{len(tested)} images, {tested['error'].notna().sum()} errors, "

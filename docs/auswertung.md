@@ -36,10 +36,10 @@ aus dem öffentlichen Datensatz *Fashion Product Images* (Studiofotos eines Onli
 
 **Reproduzieren**
 ```bash
-python -m scripts.prepare_dataset                        # Datensatz laden
-python -m scripts.make_test_set                          # Testset einfrieren (Seed 0)
-python -m scripts.run_recognizer --model qwen2.5vl:3b    # VLM-Lauf, fortsetzbar
-python -m scripts.evaluate --run qwen2.5vl-3b            # Bericht nach data/evaluation/
+python -m scripts.dataset.prepare_dataset                        # Datensatz laden
+python -m scripts.dataset.make_test_set                          # Testset einfrieren (Seed 0)
+python -m scripts.recognition.run_recognizer --model qwen2.5vl:3b    # VLM-Lauf, fortsetzbar
+python -m scripts.recognition.evaluate --run qwen2.5vl-3b            # Bericht nach data/evaluation/
 ```
 
 ## Zero-Shot mit Embeddings (M5)
@@ -57,7 +57,7 @@ Gleiches Testset wie in M4:
 
 **Methodik**
 - **Klassentexte** wurden nur auf einem eigenen Validierungsset getunt (783 Bilder aus den Trainingsgruppen,
-  [make_validation_set.py](../scripts/make_validation_set.py)) und danach einmal auf dem Testset gemessen.
+  [make_validation_set.py](../scripts/dataset/make_validation_set.py)) und danach einmal auf dem Testset gemessen.
 - Das bloße Wort („t-shirt“) trennt T-Shirt und Hemd viel besser als „a photo of a t-shirt“:
   T-Shirt → Hemd fiel von 36–44 auf 7–8 von 100. Bei der Farbe blieb vom Gewinn auf dem Validierungsset (+3 Punkte)
   auf dem Testset nur etwa 1 Punkt übrig.
@@ -70,9 +70,9 @@ Gleiches Testset wie in M4:
 
 **Reproduzieren**
 ```bash
-python -m scripts.make_validation_set
-python -m scripts.run_recognizer --recognizer zero-shot --model hf-hub:Marqo/marqo-fashionSigLIP [--set validation]
-python -m scripts.evaluate --run marqo-fashionSigLIP [--set validation]
+python -m scripts.dataset.make_validation_set
+python -m scripts.recognition.run_recognizer --recognizer zero-shot --model hf-hub:Marqo/marqo-fashionSigLIP [--set validation]
+python -m scripts.recognition.evaluate --run marqo-fashionSigLIP [--set validation]
 ```
 
 ## Eigener Klassifikator (M6)
@@ -116,13 +116,13 @@ Gleiches Testset wie in M4 und M5, einmal gemessen:
 
 **Reproduzieren**
 ```bash
-python -m scripts.cache_features                 # Embeddings aller Produktbilder, einmalig
-python -m scripts.train_probe --save             # Grid Search über C, speichert die Probes
-python -m scripts.learning_curve                 # Genauigkeit über Beispiele pro Klasse
-python -m scripts.finetune --label-smoothing 0.1 --run marqo-last2-ls   # [--method lora]
-python -m scripts.run_recognizer --recognizer probe --model hf-hub:Marqo/marqo-fashionSigLIP --run probe
-python -m scripts.run_recognizer --recognizer finetuned:marqo-last2-ls --model hf-hub:Marqo/marqo-fashionSigLIP --run finetuned
-python -m scripts.evaluate --run probe           # bzw. --run finetuned
+python -m scripts.recognition.cache_features                 # Embeddings aller Produktbilder, einmalig
+python -m scripts.recognition.train_probe --save             # Grid Search über C, speichert die Probes
+python -m scripts.recognition.learning_curve                 # Genauigkeit über Beispiele pro Klasse
+python -m scripts.recognition.finetune --label-smoothing 0.1 --run marqo-last2-ls   # [--method lora]
+python -m scripts.recognition.run_recognizer --recognizer probe --model hf-hub:Marqo/marqo-fashionSigLIP --run probe
+python -m scripts.recognition.run_recognizer --recognizer finetuned:marqo-last2-ls --model hf-hub:Marqo/marqo-fashionSigLIP --run finetuned
+python -m scripts.recognition.evaluate --run probe           # bzw. --run finetuned
 ```
 
 ## Verkleinern (M7)
@@ -178,27 +178,27 @@ braucht das feingetunte Marqo 11 ms (fp32) bzw. 13 ms (fp16), mit identischer Ge
 
 **Reproduzieren**
 ```bash
-python -m scripts.train_probe --save                               # Lehrer (braucht scripts.cache_features)
-python -m scripts.distill --alpha 0.0 --run mobilenet-labels       # Schüler ohne Lehrer
-python -m scripts.distill --alpha 0.7 --run mobilenet-distill      # Schüler mit Lehrer
-python -m scripts.benchmark [--models mobilenet-distill ...]       # Größe, Zeit, Genauigkeit -> m7_benchmark.csv
-python -m scripts.plot_m7                                          # docs/m7_curve.png
+python -m scripts.recognition.train_probe --save                               # Lehrer (braucht scripts.recognition.cache_features)
+python -m scripts.recognition.distill --alpha 0.0 --run mobilenet-labels       # Schüler ohne Lehrer
+python -m scripts.recognition.distill --alpha 0.7 --run mobilenet-distill      # Schüler mit Lehrer
+python -m scripts.recognition.benchmark [--models mobilenet-distill ...]       # Größe, Zeit, Genauigkeit -> m7_benchmark.csv
+python -m scripts.recognition.plot_m7                                          # docs/m7_curve.png
 ```
 
 ## Eigene Handyfotos
 
-Noch nicht gemessen. Das Werkzeug dafür ist [phone_photos.py](../scripts/phone_photos.py), es stellt die Fotos wie die App
+Noch nicht gemessen. Das Werkzeug dafür ist [phone_photos.py](../scripts/recognition/phone_photos.py), es stellt die Fotos wie die App
 frei und rechnet mit denselben Kennzahlen wie oben.
 
 1. Ein JPEG pro Kleidungsstück nach `data/phone/photos/` legen. Mehrere Fotos desselben Teils würden das Intervall zu
    schmal machen.
-2. `python -m scripts.phone_photos labels` ausführen und `data/phone/labels.csv` ausfüllen, bevor eine Antwort der
+2. `python -m scripts.recognition.phone_photos labels` ausführen und `data/phone/labels.csv` ausfüllen, bevor eine Antwort der
    Modelle zu sehen war. Was unklar ist, bleibt leer.
 3. Erkennen lassen und auswerten:
 
 ```bash
-python -m scripts.phone_photos run --run finetuned --recognizer finetuned:marqo-last2-ls
-python -m scripts.phone_photos report --run finetuned
+python -m scripts.recognition.phone_photos run --run finetuned --recognizer finetuned:marqo-last2-ls
+python -m scripts.recognition.phone_photos report --run finetuned
 ```
 
 Zum Vergleich gehen auch `zero-shot`, `probe` und `ollama`. Mit `--raw` entfällt das Freistellen. Das Modell wird mit

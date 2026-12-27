@@ -1,6 +1,6 @@
 """Cut out photos, describe them and write output/<name>.png and output/<name>.json.
 
-Run from the project root: .venv/bin/python -m scripts.analyze data/photos/IMG_0265.jpeg
+Run from the project root: .venv/bin/python -m scripts.recognition.analyze data/photos/IMG_0265.jpeg
 """
 import argparse
 from pathlib import Path
@@ -13,19 +13,14 @@ from wardrobe.models.background_remover import BackgroundRemover, RembgBackgroun
 OUTPUT_DIR = Path("output")
 
 
-def process_photo(
-    photo: Path,
-    remover: BackgroundRemover,
-    recognizer: AttributeRecognizer,
-) -> None:
-    input = Image.open(photo)
-    output = remover.rem_background(input)
-    
-    attributes = recognizer.recognize_attributes(output)
-    output.save(OUTPUT_DIR / f"{photo.stem}.png")
+def process_photo(photo: Path, remover: BackgroundRemover, recognizer: AttributeRecognizer) -> None:
+    cutout = remover.rem_background(Image.open(photo))
+    attributes = recognizer.recognize_attributes(cutout)
+    cutout.save(OUTPUT_DIR / f"{photo.stem}.png")
     (OUTPUT_DIR / f"{photo.stem}.json").write_text(
         attributes.model_dump_json(indent=2), encoding="utf-8"
     )
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Cut out and describe garment photos.")

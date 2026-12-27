@@ -22,6 +22,24 @@ phone / browser ──► FastAPI + htmx pages
 
 Every model sits behind a small Python interface (`typing.Protocol`), so I can swap one without touching the API or the database, and the tests run with fakes instead of a GPU.
 
+<details>
+<summary>Where to find what in the code</summary>
+
+| Folder | Content |
+|---|---|
+| `wardrobe/api/` | the web server: startup, JSON API, shared dependencies |
+| `wardrobe/web/` | HTML pages (one file per area in `pages/`), templates, CSS and JavaScript |
+| `wardrobe/services/` | the rules: garments, outfits, try-on jobs |
+| `wardrobe/jobs/` | the worker that runs the models one after the other |
+| `wardrobe/models/` | everything around the models: cut out, recognise, embed |
+| `wardrobe/storage/` | database and image files |
+| `wardrobe/twin/` | body measurements and body shape for "Mein Twin" |
+| `wardrobe/evaluation/`, `training/`, `compression/` | dataset, metrics, fine-tuning, ONNX export |
+| `scripts/` | command line programs by topic: `dataset`, `recognition`, `app`, `body3d` |
+| `extension/` | the Chrome extension for Vinted |
+
+</details>
+
 ## Which model recognises clothes best?
 
 I started by asking a local vision language model and then wanted to know if I could beat it. All four approaches were measured on the same frozen test set of shop photos:
@@ -89,7 +107,7 @@ The body needs a model file, which is built once from [BodyM](https://registry.o
 
 ```bash
 .venv/bin/python -m pip install anny==0.6.2
-.venv/bin/python -m scripts.build_twin
+.venv/bin/python -m scripts.app.build_twin
 ```
 
 ## Browser extension for Vinted
@@ -111,7 +129,7 @@ To install it, run `npm install` in the `extension` folder (needs Node), open `c
 
 ## What's next
 
-I want to try clothes on my 3D body. So far I have simulated a T-shirt on two reference bodies, but not yet on my twin and not with my own clothes. Trying outfits on a photo is built into the app, but I have not completed a real run yet. What works and what doesn't is listed in [docs/meilenstein-reviews.md](docs/meilenstein-reviews.md) (German).
+I want to try clothes on my 3D body. So far I have simulated a T-shirt on two reference bodies, but not yet on my twin and not with my own clothes. Trying clothes on a photo is built into the app. A first real run with a demo photo worked (32 minutes without a graphics card), a run with my own photo is still missing. What works and what doesn't is listed in [docs/meilenstein-reviews.md](docs/meilenstein-reviews.md) (German).
 
 This is a learning project, and I build it together with Claude Code. My notes, including the wrong turns, are in [LERNPFAD.md](LERNPFAD.md) (German).
 

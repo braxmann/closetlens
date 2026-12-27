@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from scripts.build_twin import export
+from scripts.app.build_twin import export
 from wardrobe.twin import statistics
 from wardrobe.twin.shape import UP, Ring, Tape, cut, learn_shape
 

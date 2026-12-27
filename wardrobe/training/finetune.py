@@ -6,9 +6,11 @@ Fine-tuning:  every image goes through the network in every epoch, forward and b
 
 One model with one output layer ("head") per attribute: the image is encoded once and all heads read the same vector.
 """
+import math
 from io import BytesIO
 
 import numpy as np
+import pandas as pd
 import torch
 from PIL import Image
 from torch import nn
@@ -49,6 +51,29 @@ def encode_labels(values: np.ndarray, classes: list[str]) -> np.ndarray:
     """Label strings -> class numbers; unknown or missing values become MISSING."""
     index = {name: number for number, name in enumerate(classes)}
     return np.array([index.get(value, MISSING) for value in values], dtype=np.int64)
+
+
+def encode_validation_labels(
+    validation_set: pd.DataFrame, ids: np.ndarray, classes: dict[str, list[str]],
+) -> dict[str, np.ndarray]:
+    """Per attribute only the products that are in that attribute's sample, everything else MISSING."""
+    labels = {}
+    for attribute, names in classes.items():
+        sample = validation_set[validation_set["attribute"] == attribute].set_index("id")["label"]
+        labels[attribute] = encode_labels(pd.Series(ids).map(sample).to_numpy(), names)
+    return labels
+
+
+def warmup_cosine(optimizer: torch.optim.Optimizer, steps: int) -> torch.optim.lr_scheduler.LambdaLR:
+    """Learning rate: rises over the first 5 % of the steps, then falls along a cosine curve to zero."""
+    warmup = max(1, steps // 20)
+
+    def factor(step: int) -> float:
+        if step < warmup:
+            return step / warmup
+        return 0.5 * (1 + math.cos(math.pi * (step - warmup) / max(1, steps - warmup)))
+
+    return torch.optim.lr_scheduler.LambdaLR(optimizer, factor)
 
 
 class GarmentDataset(Dataset):

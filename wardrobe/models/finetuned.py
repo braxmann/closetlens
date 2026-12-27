@@ -1,4 +1,4 @@
-"""Attribute recognizer with the fine-tuned Marqo image tower (M6, scripts/finetune.py).
+"""Attribute recognizer with the fine-tuned Marqo image tower (M6, scripts/recognition/finetune.py).
 
 The fine-tuned model answers the attributes it has a head for (category, main_color, formality).
 pattern and material come from zero-shot with the *original* embedder: fine-tuning changed the image tower,

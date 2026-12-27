@@ -3,17 +3,14 @@
 The validation set is for tuning prompts and class texts. The test set stays frozen and is only looked at
 for the final numbers. An existing validation set is only replaced with --force.
 
-Run from the project root: .venv/bin/python -m scripts.make_validation_set
+Run from the project root: .venv/bin/python -m scripts.dataset.make_validation_set
 """
 import argparse
 
 import pandas as pd
 
-from scripts.make_test_set import SPLIT_PATH, TEST_SET_PATH
-from wardrobe.evaluation.dataset import load_products
+from wardrobe.evaluation.dataset import SPLIT_PATH, VALIDATION_SET_PATH, load_products
 from wardrobe.evaluation.split import build_validation_set
-
-VALIDATION_SET_PATH = TEST_SET_PATH.with_name("validation_set.parquet")
 
 
 def main() -> None:

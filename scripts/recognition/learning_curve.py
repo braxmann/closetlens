@@ -1,32 +1,27 @@
 """Learning curve: validation accuracy of the linear probe with only n training examples per class.
 
 Answers: how many labeled photos per class does a probe need to beat zero-shot?
-Run from the project root: .venv/bin/python -m scripts.learning_curve
+Run from the project root: .venv/bin/python -m scripts.recognition.learning_curve
 Writes data/evaluation/learning_curve.png.
 """
 import matplotlib.pyplot as plt
 import pandas as pd
 
-from scripts.cache_features import features_path
-from scripts.make_test_set import SPLIT_PATH
-from scripts.make_validation_set import VALIDATION_SET_PATH
-from scripts.run_recognizer import RESULTS_DIR
-from scripts.train_probe import ZERO_SHOT
-from wardrobe.evaluation.dataset import load_products
-from wardrobe.evaluation.split import ATTRIBUTE_MAPS, add_labels
-from wardrobe.training.features import load_features
-from wardrobe.training.linear_probe import accuracy, rows_for, sample_per_class, train_probe
+from wardrobe.evaluation.dataset import VALIDATION_SET_PATH, load_training_products
+from wardrobe.evaluation.runs import RESULTS_DIR
+from wardrobe.evaluation.split import ATTRIBUTE_MAPS
+from wardrobe.models.embedder import MARQO
+from wardrobe.training.features import features_path, load_features
+from wardrobe.training.linear_probe import ZERO_SHOT_ACCURACY, accuracy, rows_for, sample_per_class, train_probe
 
 SIZES = [5, 10, 20, 50, 100, 200, 500]
 # Small samples depend a lot on which examples were drawn, so every size is repeated with other seeds.
 SEEDS = [0, 1, 2]
-MODEL = "hf-hub:Marqo/marqo-fashionSigLIP"
 
 
 def main() -> None:
-    ids, vectors = load_features(features_path(MODEL))
-    products = add_labels(load_products()).merge(pd.read_parquet(SPLIT_PATH), on="id")
-    train = products[products["split"] == "train"]
+    ids, vectors = load_features(features_path(MARQO))
+    train = load_training_products()
     validation_set = pd.read_parquet(VALIDATION_SET_PATH)
 
     results = []  # one dict per (attribute, n, seed)
@@ -53,7 +48,7 @@ def main() -> None:
         # The band shows how much the result depends on which examples were drawn.
         ax.fill_between(curve.index, curve["min"], curve["max"], color=line.get_color(), alpha=0.2)
         # Zero-shot in the same color, dashed: where the curve crosses it, the probe starts to pay off.
-        ax.axhline(ZERO_SHOT[attribute], color=line.get_color(), linestyle="--", linewidth=1)
+        ax.axhline(ZERO_SHOT_ACCURACY[attribute], color=line.get_color(), linestyle="--", linewidth=1)
     ax.set_xscale("log")
     ax.set_xticks(SIZES, [str(n) for n in SIZES])
     ax.set_xlabel("training examples per class")

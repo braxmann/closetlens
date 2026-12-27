@@ -1,26 +1,20 @@
 """Embed every product image once and store the vectors in data/features/<model>.npz.
 
-Run from the project root: .venv/bin/python -m scripts.cache_features --model hf-hub:Marqo/marqo-fashionSigLIP
+Run from the project root: .venv/bin/python -m scripts.recognition.cache_features --model hf-hub:Marqo/marqo-fashionSigLIP
 """
 import argparse
-import re
 import time
 
 import numpy as np
 
 from wardrobe.evaluation.dataset import load_images, load_products
-from wardrobe.models.embedder import OpenClipEmbedder
-from wardrobe.training.features import FEATURES_DIR, embed_in_batches, save_features
-
-
-def features_path(model: str):
-    # "hf-hub:Marqo/marqo-fashionSigLIP" -> data/features/marqo-fashionSigLIP.npz
-    return FEATURES_DIR / f"{re.sub(r'[:/]', '-', model.removeprefix('hf-hub:').split('/')[-1])}.npz"
+from wardrobe.models.embedder import MARQO, OpenClipEmbedder
+from wardrobe.training.features import embed_in_batches, features_path, save_features
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--model", default="hf-hub:Marqo/marqo-fashionSigLIP")
+    parser.add_argument("--model", default=MARQO)
     parser.add_argument("--batch-size", type=int, default=64)
     args = parser.parse_args()
 

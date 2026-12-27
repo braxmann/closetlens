@@ -12,6 +12,10 @@ from wardrobe.storage.database import Garment, GarmentStatus
 logger = logging.getLogger(__name__)
 
 
+def finished_garments(session) -> list[Garment]:
+    return session.exec(select(Garment).where(Garment.status == GarmentStatus.DONE).order_by(Garment.id)).all()
+
+
 def create_garment(session, storage, data: bytes) -> Garment:
     """Save a photo and queue it for the worker. Raises UnreadableImage."""
     open_upright(BytesIO(data))  # better to say it now than to show "Fehler" minutes later

@@ -1,10 +1,10 @@
 """Measure size, latency and accuracy of model variants for M7 (Verkleinern).
 
 Measures every model whose files exist here: the fine-tuned Marqo (M6), the distillation teacher
-(Marqo + linear probes) and every student from scripts/distill.py. Each in PyTorch fp32/fp16 and as ONNX
+(Marqo + linear probes) and every student from scripts/recognition/distill.py. Each in PyTorch fp32/fp16 and as ONNX
 fp32, int8 dynamic and int8 static.
 
-Run from the project root: .venv/bin/python -m scripts.benchmark [--models marqo-probe mobilenet-distill]
+Run from the project root: .venv/bin/python -m scripts.recognition.benchmark [--models marqo-probe mobilenet-distill]
 Writes data/evaluation/m7_benchmark.csv (one row per model, variant and device).
 """
 import argparse
@@ -20,23 +20,19 @@ import timm
 import torch
 from torch import nn
 
-from scripts.make_test_set import SPLIT_PATH
-from scripts.make_validation_set import VALIDATION_SET_PATH
-from scripts.run_recognizer import RESULTS_DIR
 from wardrobe.compression.export import export_onnx, onnx_predict, quantize_int8, quantize_int8_static
 from wardrobe.evaluation.benchmark import measure_latency, model_size_mb
-from wardrobe.evaluation.dataset import load_images
+from wardrobe.evaluation.dataset import SPLIT_PATH, VALIDATION_SET_PATH, load_images
+from wardrobe.evaluation.runs import RESULTS_DIR
 from wardrobe.images import on_white
+from wardrobe.models.embedder import MARQO
 from wardrobe.models.finetuned import load_finetuned
+from wardrobe.models.recognizers import BEST_CHECKPOINT, MODELS_DIR
 from wardrobe.training.finetune import MultiHeadClassifier, eval_transform
-from wardrobe.training.linear_probe import PROBES_DIR, load_probes, probes_path
+from wardrobe.training.linear_probe import load_probes, probes_path
 
-# The model the app uses (M6): Marqo with the last 2 blocks fine-tuned, one head per attribute (only on the PC).
-CHECKPOINT = Path("data/models/finetune_marqo-last2-ls.pt")
-# The distillation teacher: original Marqo + linear probes (train_probe.py --save). Students: scripts/distill.py.
-TEACHER_MODEL = "hf-hub:Marqo/marqo-fashionSigLIP"
 CALIBRATION_IMAGES = 100
-MODELS_DIR = Path("data/models/m7")
+VARIANTS_DIR = MODELS_DIR / "m7"
 GPU = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else None
 DEVICES = ["cpu", GPU] if GPU else ["cpu"]
 DTYPES = {"fp32": torch.float32, "fp16": torch.float16}
@@ -73,10 +69,10 @@ def make_predict(
 def accuracy(
     predictions: dict[str, np.ndarray], classes: dict[str, list[str]], ids: list[int], validation: pd.DataFrame
 ) -> dict[str, float]:
-    """Share of validation rows whose label matches the predicted class name, per attribute."""
+    """Share of validation rows whose label matches the predicted class name, for every attribute the model knows."""
     row_of = {id: row for row, id in enumerate(ids)}
     result = {}
-    for key, rows in validation.groupby("attribute"):
+    for key, rows in validation[validation["attribute"].isin(list(classes))].groupby("attribute"):
         attribute = str(key)
         predicted = [classes[attribute][int(predictions[attribute][row_of[id]])] for id in rows["id"]]
         result[attribute] = float((pd.Series(predicted, index=rows.index) == rows["label"]).mean())
@@ -109,8 +105,8 @@ def load_teacher() -> tuple[MultiHeadClassifier, dict[str, list[str]]]:
     A logistic regression is exactly a linear layer (score = X @ coef.T + intercept), so its weights can be copied
     into nn.Linear. Then the teacher can be timed, exported and quantized like every other model.
     """
-    _, probes = load_probes(probes_path(TEACHER_MODEL))
-    clip_model, _, _ = open_clip.create_model_and_transforms(TEACHER_MODEL)
+    _, probes = load_probes(probes_path(MARQO))
+    clip_model, _, _ = open_clip.create_model_and_transforms(MARQO)
     backbone = nn.Sequential(cast(nn.Module, clip_model.visual), L2Normalize())
     classes = {attribute: list(probe.classes_) for attribute, probe in probes.items()}
     model = MultiHeadClassifier(backbone, feature_dim=768, classes=classes)
@@ -126,7 +122,7 @@ def load_teacher() -> tuple[MultiHeadClassifier, dict[str, list[str]]]:
 
 
 def load_student(path: Path) -> tuple[MultiHeadClassifier, dict[str, list[str]]]:
-    """A student from scripts/distill.py, rebuilt as it was trained, then its trained weights loaded."""
+    """A student from scripts/recognition/distill.py, rebuilt as it was trained, then its trained weights loaded."""
     checkpoint = torch.load(path, map_location="cpu")
     backbone = timm.create_model(checkpoint["student"], pretrained=False, num_classes=0)
     feature_dim = checkpoint["state_dict"]["heads." + next(iter(checkpoint["classes"])) + ".weight"].shape[1]
@@ -138,11 +134,11 @@ def load_student(path: Path) -> tuple[MultiHeadClassifier, dict[str, list[str]]]
 def available_models() -> dict[str, Callable[[], tuple[MultiHeadClassifier, dict[str, list[str]]]]]:
     """Every model whose files exist on this machine, by name. Loaded only when its turn comes (memory)."""
     models: dict[str, Callable[[], tuple[MultiHeadClassifier, dict[str, list[str]]]]] = {}
-    if CHECKPOINT.exists():
-        models["marqo-finetuned"] = lambda: load_finetuned(CHECKPOINT, "cpu")
-    if probes_path(TEACHER_MODEL).exists():
+    if BEST_CHECKPOINT.exists():
+        models["marqo-finetuned"] = lambda: load_finetuned(BEST_CHECKPOINT, "cpu")
+    if probes_path(MARQO).exists():
         models["marqo-probe"] = load_teacher
-    for path in sorted(PROBES_DIR.glob("student_*.pt")):
+    for path in sorted(MODELS_DIR.glob("student_*.pt")):
         # path=path: bind the current path now; a plain lambda would see only the last one of the loop.
         models[path.stem.removeprefix("student_")] = lambda path=path: load_student(path)
     return models
@@ -206,7 +202,7 @@ def main() -> None:
         model, classes = models[model_name]()
         parameters = sum(p.numel() for p in model.parameters())
         print(f"\n{model_name}: {parameters / 1e6:.1f} M parameters", flush=True)
-        folder = MODELS_DIR / model_name
+        folder = VARIANTS_DIR / model_name
         folder.mkdir(parents=True, exist_ok=True)
 
         # PyTorch: fp32 and fp16 on every device.

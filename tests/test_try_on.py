@@ -1,9 +1,13 @@
+import json
+import os
 import subprocess
 import sys
+from pathlib import Path
 from threading import Event, Timer
 from time import monotonic
 
 import pytest
+from PIL import Image
 
 from wardrobe.services import try_on
 from wardrobe.storage.database import Garment, GarmentStatus
@@ -61,3 +65,34 @@ def test_renderer_does_not_share_the_process_group_of_the_server(renderer, tmp_p
     renderer("import os, sys; sys.exit(os.getpgrp() == os.getppid() or os.getpgrp() != os.getpid())")
     if sys.platform != "win32":
         assert try_on.render(tmp_path, Event()) == GarmentStatus.DONE
+
+
+# Stands in for FASHN: puts the top left pixel of the garment on the person, one row per call.
+FAKE_FASHN = """
+from types import SimpleNamespace
+class TryOnPipeline:
+    def __init__(self, weights_dir, device=None):
+        self.row = 0
+    def __call__(self, person_image, garment_image, category, garment_photo_type, num_timesteps):
+        assert garment_image.mode == "RGB"
+        person_image.putpixel((0, self.row), garment_image.getpixel((0, 0)))
+        self.row += 1
+        return SimpleNamespace(images=[person_image])
+"""
+
+
+def test_renderer_script_wears_all_layers_on_one_person(tmp_path):
+    """The real script in a process of its own, only with a fake model."""
+    (tmp_path / "fashn_vton.py").write_text(FAKE_FASHN)
+    Image.new("RGB", (4, 4), "blue").save(tmp_path / "person.jpg")
+    Image.new("RGBA", (4, 4), (0, 0, 0, 0)).save(tmp_path / "cutout.png")
+    Image.new("RGB", (4, 4), (255, 0, 0)).save(tmp_path / "shop.png")
+    (tmp_path / "layers.json").write_text(json.dumps([
+        {"path": str(tmp_path / "cutout.png"), "category": "bottoms", "photo_type": "flat-lay"},
+        {"path": str(tmp_path / "shop.png"), "category": "tops", "photo_type": "model"},
+    ]))
+    command = [sys.executable, "-m", "scripts.app.render_try_on", str(tmp_path), str(tmp_path)]
+    subprocess.run(command, check=True, cwd=Path(__file__).parent.parent, env={**os.environ, "PYTHONPATH": str(tmp_path)})
+    with Image.open(tmp_path / "result.png") as result:
+        assert result.getpixel((0, 0)) == (255, 255, 255)  # transparent became white
+        assert result.getpixel((0, 1)) == (255, 0, 0)

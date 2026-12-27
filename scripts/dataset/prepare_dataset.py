@@ -4,14 +4,15 @@ Two versions of the same dataset (same product ids) are combined:
 - ashraq/fashion-product-images-small: all labels (articleType, baseColour, usage, ...), but only 60x80 px images
 - ceyda/fashion-products-small: 384x512 px images, but without articleType and baseColour
 
-Run from the project root: .venv/bin/python -m scripts.prepare_dataset
+Run from the project root: .venv/bin/python -m scripts.dataset.prepare_dataset
 """
 import subprocess
 from pathlib import Path
 
 import pandas as pd
 
-DATASET_DIR = Path("data/datasets/fashion_products")
+from wardrobe.evaluation.dataset import DATASET_DIR, PRODUCTS_PATH
+
 SOURCES = {
     "labels": "ashraq/fashion-product-images-small",
     "large": "ceyda/fashion-products-small",
@@ -58,9 +59,8 @@ def main() -> None:
     products = labels.merge(large, on="id", how="inner")
     products = products[products["masterCategory"].isin(KEEP_MASTER_CATEGORIES)].reset_index(drop=True)
 
-    output = DATASET_DIR / "products.parquet"
-    products.to_parquet(output, index=False)
-    print(f"{len(products)} products written to {output} ({output.stat().st_size / 1e6:.0f} MB)")
+    products.to_parquet(PRODUCTS_PATH, index=False)
+    print(f"{len(products)} products written to {PRODUCTS_PATH} ({PRODUCTS_PATH.stat().st_size / 1e6:.0f} MB)")
 
 
 if __name__ == "__main__":

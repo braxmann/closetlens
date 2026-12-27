@@ -3,15 +3,12 @@
 The test set is created once and then never changed, so that all models (VLM variants in M4, own models
 in M6 and M7) are measured on exactly the same products. An existing test set is only replaced with --force.
 
-Run from the project root: .venv/bin/python -m scripts.make_test_set
+Run from the project root: .venv/bin/python -m scripts.dataset.make_test_set
 """
 import argparse
 
-from wardrobe.evaluation.dataset import PRODUCTS_PATH, load_products
+from wardrobe.evaluation.dataset import SPLIT_PATH, TEST_SET_PATH, load_products
 from wardrobe.evaluation.split import build_test_set
-
-SPLIT_PATH = PRODUCTS_PATH.with_name("split.parquet")
-TEST_SET_PATH = PRODUCTS_PATH.with_name("test_set.parquet")
 
 
 def main() -> None:

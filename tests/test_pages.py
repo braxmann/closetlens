@@ -3,27 +3,14 @@ from io import BytesIO
 
 import numpy as np
 import pytest
-from fastapi.testclient import TestClient
 from PIL import Image
 from sqlmodel import Session, select
 
+from tests.conftest import photo_bytes
 from wardrobe.api.dependencies import get_embedder
-from wardrobe.api.main import app, get_session, get_storage
-from wardrobe.storage.database import Garment, create_db
-from wardrobe.storage.files import FileStorage
-
-
-def photo_bytes() -> bytes:
-    buffer = BytesIO()
-    Image.new("RGB", (4, 4)).save(buffer, format="JPEG")
-    return buffer.getvalue()
-
-
-class FakeEmbedder:
-    name = "fake-embedder"
-
-    def embed_texts(self, texts):
-        return np.array([[1.0, 0.0] for _ in texts])
+from wardrobe.api.main import app
+from wardrobe.services import try_on
+from wardrobe.storage.database import Garment, GarmentStatus, TryOnJob
 
 
 def set_embedding(client, garment_id: int, vector: list[float]) -> None:
@@ -34,24 +21,6 @@ def set_embedding(client, garment_id: int, vector: list[float]) -> None:
         garment.embedding_model = "fake-embedder"
         session.add(garment)
         session.commit()
-
-
-@pytest.fixture
-def client(tmp_path):
-    engine = create_db(tmp_path / "test.db")
-
-    def test_session():
-        with Session(engine) as session:
-            yield session
-
-    app.dependency_overrides[get_session] = test_session
-    app.dependency_overrides[get_storage] = lambda: FileStorage(tmp_path)
-    app.dependency_overrides[get_embedder] = lambda: FakeEmbedder()
-    # Without "with TestClient(...)" the lifespan does not run, so no worker and no real models.
-    client = TestClient(app)
-    client.engine = engine
-    yield client
-    app.dependency_overrides.clear()
 
 
 def upload(client) -> str:
@@ -130,7 +99,6 @@ def test_detail_shows_similar_garments(client):
 
 
 def test_outfits_and_daily_wear(client):
-    from wardrobe.storage.database import GarmentStatus
     with Session(client.engine) as session:
         for i, category in enumerate(("shirt", "pants", "t-shirt", "sweater"), 1):
             session.add(Garment(id=i, category=category, photo_path="sample", status=GarmentStatus.DONE))
@@ -159,8 +127,6 @@ def test_model_free_mode_rejects_try_on(client, monkeypatch):
 
 
 def test_try_on_without_a_photo_uses_the_demo_photo(client, tmp_path, monkeypatch):
-    from wardrobe.services import try_on
-    from wardrobe.storage.database import GarmentStatus, TryOnJob
     picture = tmp_path / "demo.png"
     Image.new("RGB", (4, 4)).save(picture)
     (tmp_path / "model.safetensors").touch()
@@ -186,7 +152,6 @@ def test_try_on_without_a_photo_uses_the_demo_photo(client, tmp_path, monkeypatc
 
 
 def test_published_dress_can_be_selected(client, tmp_path):
-    from wardrobe.storage.database import GarmentStatus
     folder = tmp_path / "fitting"
     folder.mkdir()
     for name in ("body.glb", "1.glb"):
@@ -200,8 +165,6 @@ def test_published_dress_can_be_selected(client, tmp_path):
 
 
 def test_huge_portrait_is_rejected(client, tmp_path, monkeypatch):
-    from wardrobe.services import try_on
-    from wardrobe.storage.database import GarmentStatus
     picture = tmp_path / "demo.png"
     Image.new("RGB", (4, 4)).save(picture)
     (tmp_path / "model.safetensors").touch()
@@ -229,7 +192,6 @@ def test_search_without_a_model_matches_every_word(client, query, found):
 
 
 def test_edited_garment_polls_until_its_image_arrives_or_fails(client):
-    from wardrobe.storage.database import GarmentStatus
     with Session(client.engine) as session:
         session.add(Garment(id=1, category="shirt", photo_path="x", status=GarmentStatus.DONE))
         session.add(Garment(id=2, category="shirt", photo_path="x", status=GarmentStatus.DONE, image_failed=True))
@@ -256,7 +218,6 @@ def test_search_without_a_model_knows_words_ending_in_e(client, query):
 @pytest.fixture
 def try_on_installed(tmp_path, monkeypatch):
     """The try-on seems to be set up and has a demo person. Nothing is rendered, because no worker runs."""
-    from wardrobe.services import try_on
     demo = tmp_path / "demo.png"
     Image.new("RGB", (8, 4)).save(demo)
     (tmp_path / "model.safetensors").touch()
@@ -268,7 +229,6 @@ def try_on_installed(tmp_path, monkeypatch):
 
 def queued_job(client, tmp_path):
     """(size of the person photo, layers) of the only job."""
-    from wardrobe.storage.database import TryOnJob
     with Session(client.engine) as session:
         folder = tmp_path / "try_on" / session.exec(select(TryOnJob)).one().id
     with Image.open(folder / "person.jpg") as person:
@@ -276,7 +236,6 @@ def queued_job(client, tmp_path):
 
 
 def add_garments(client, tmp_path, *categories):
-    from wardrobe.storage.database import GarmentStatus
     Image.new("RGBA", (4, 4)).save(tmp_path / "cutout.png")
     with Session(client.engine) as session:
         for key, category in enumerate(categories, start=1):
@@ -286,7 +245,7 @@ def add_garments(client, tmp_path, *categories):
 
 
 def test_twin_page_without_the_model_file(client):
-    assert "scripts.build_twin" in client.get("/twin").text
+    assert "scripts.app.build_twin" in client.get("/twin").text
     assert client.get("/twin/model").status_code == 404
 
 
@@ -387,7 +346,6 @@ def test_blank_search_shows_everything(client):
 
 
 def test_transparent_shop_picture_gets_a_white_background(client, tmp_path, try_on_installed):
-    from wardrobe.storage.database import TryOnJob
     buffer = BytesIO()
     Image.new("RGBA", (8, 8), (0, 0, 0, 0)).save(buffer, format="PNG")
     client.post("/try-on", files={"shop_photo": ("shop.png", buffer.getvalue(), "image/png")})
@@ -398,7 +356,6 @@ def test_transparent_shop_picture_gets_a_white_background(client, tmp_path, try_
 
 
 def test_finished_try_on_is_listed_and_can_be_deleted(client, tmp_path, try_on_installed):
-    from wardrobe.storage.database import GarmentStatus, TryOnJob
     page = client.post("/try-on", files={"shop_photo": ("shop.jpeg", photo_bytes(), "image/jpeg")}).url.path
     folder = tmp_path / "try_on" / page.rsplit("/", 1)[1]
     assert client.get(f"{page}/result").status_code == 404

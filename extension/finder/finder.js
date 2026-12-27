@@ -3,8 +3,10 @@ import { assess, completeSize, DEPARTMENTS, detectDepartment, detectGroup, GROUP
 import { readPage } from "../page.js";
 import { VINTED } from "../overlay-setup.js";
 import { fillSelect, loadPieces, loadQuick } from "../profile.js";
+import { offerCard } from "./cards.js";
 import { readItem, readListings } from "./pages.js";
-import { brandInTitle, describeProbability, matchScore, nextSearch, parseLabel, rank, typicalPrice } from "./ranking.js";
+import { brandInTitle, matchScore, nextSearch, parseLabel, rank, typicalPrice } from "./ranking.js";
+import { readOnce, readVinted } from "./tabs.js";
 
 // One click opens at most ROUNDS + CHECKS Vinted pages, one after the other.
 const ROUNDS = 3;
@@ -25,9 +27,6 @@ const COLORS = {
   red: "rot", yellow: "gelb", pink: "rosa", purple: "lila",
 };
 const PATTERNS = { striped: "gestreift", checked: "kariert", dotted: "gepunktet", graphic: "print" };
-const SIZES = {
-  fits: "passt wahrscheinlich", small: "eher zu klein", large: "eher zu groß", tooSmall: "zu klein", tooLarge: "zu groß", unknown: "unklar",
-};
 
 const $ = (selector) => document.querySelector(selector);
 const form = $("#search");
@@ -36,12 +35,12 @@ const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 let vision = null; // the module, once the model is loaded
 let photoVector = null;
 let pieces = [];
+let ownDepartment = ""; // from the user's profile, used until something else is known
 let pool = new Map(); // id -> item, from all rounds
 let used = [];
 let upcoming = null; // the next search, if there is one
 let busy = false; // loading a photo, reading a link or searching: only one at a time
 let stopped = false;
-let vintedTab = null;
 const automatic = new Set(); // form fields that were filled in by the program and not by the user
 const opened = new Set(); // ids of the cards whose explanation is open
 
@@ -106,7 +105,7 @@ function reset() {
   upcoming = null;
   photoVector = null;
   opened.clear();
-  for (const field of automatic) form[field].value = "";
+  for (const field of automatic) form[field].value = field === "department" ? ownDepartment : "";
   automatic.clear();
   if ($("#preview").src) URL.revokeObjectURL($("#preview").src);
   $("#preview").removeAttribute("src");
@@ -196,17 +195,7 @@ async function readLink(address) {
     return;
   }
   say("Seite wird gelesen …");
-  let tab = null;
-  let page = null;
-  try {
-    tab = await openPage(null, url.href);
-    await sleep(1000); // many shops fill in the product a moment later
-    [{ result: page }] = await chrome.scripting.executeScript({ target: { tabId: tab }, func: readPage });
-  } catch (error) {
-    console.error(error);
-  } finally {
-    if (tab !== null) await chrome.tabs.remove(tab).catch(() => {});
-  }
+  const page = await readOnce(url.href, readPage);
   if (!page?.title) {
     say("Den Link konnte ich nicht lesen. Öffne die Seite selbst und klicke dort auf ClosetLens.");
     return;
@@ -216,41 +205,8 @@ async function readLink(address) {
 
 // --- Reading Vinted ---------------------------------------------------------------------------------------------
 
-/** Show url in the tab, or in a new background tab if tabId is null, wait until it is loaded and return the tab's id. */
-async function openPage(tabId, url) {
-  const events = [];
-  let check = () => {};
-  const listen = (id, change) => {
-    if (!change.status) return;
-    events.push([id, change.status]);
-    check();
-  };
-  // Listening starts first, so no event can be missed. A new tab gets the address at once and never shows about:blank,
-  // whose own "complete" could be mistaken for the page.
-  chrome.tabs.onUpdated.addListener(listen);
-  try {
-    const { id } = tabId === null ? await chrome.tabs.create({ url, active: false }) : await chrome.tabs.update(tabId, { url });
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("Die Seite lädt zu lange.")), 30000);
-      check = () => {
-        const own = events.filter(([eventId]) => eventId === id).map(([, status]) => status);
-        const loading = own.indexOf("loading");
-        if (loading >= 0 && own.indexOf("complete", loading) >= 0) {
-          clearTimeout(timer);
-          resolve();
-        }
-      };
-      check();
-    });
-    return id;
-  } finally {
-    chrome.tabs.onUpdated.removeListener(listen);
-  }
-}
-
-/** Vinted asks whether a human is there. Show the page, let the user answer and wait for the "Weiter" button. */
-async function waitForUser() {
-  await chrome.tabs.update(vintedTab, { active: true });
+/** Vinted wants to know whether a human is there. Only the user can answer that, then "Weiter" goes on. */
+async function askUser() {
   say("Vinted möchte wissen, ob du ein Mensch bist. Beantworte das im Vinted-Tab und klicke dann hier auf „Weiter“.");
   $("#continue").hidden = false;
   await new Promise((resolve) => {
@@ -260,23 +216,7 @@ async function waitForUser() {
   $("#continue").hidden = true;
 }
 
-/** What func reads from a Vinted page, or null if there was nothing to read. */
-async function readVinted(url, func) {
-  const exists = vintedTab !== null && await chrome.tabs.get(vintedTab).catch(() => null);
-  vintedTab = await openPage(exists ? vintedTab : null, url);
-  // The page can fill in its content a little after loading.
-  for (let attempt = 0; attempt < 8 && !stopped; attempt += 1) {
-    const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: vintedTab }, func });
-    if (result.ready) return result;
-    if (result.blocked) {
-      await waitForUser();
-      attempt = 0;
-    } else {
-      await sleep(500);
-    }
-  }
-  return null;
-}
+const visit = (url, func) => readVinted(url, func, { isStopped: () => stopped, askUser });
 
 async function loadPreview(item) {
   if (item.preview || item.broken || !item.image) return null;
@@ -317,7 +257,7 @@ async function searchRound({ query, reason, limited }) {
   const address = new URL(DEPARTMENT_PATHS[form.department.value] ?? "/catalog", "https://www.vinted.de");
   address.searchParams.set("search_text", query);
   if (limited) address.searchParams.set("price_to", maxPrice());
-  const page = await readVinted(address.href, readListings);
+  const page = await visit(address.href, readListings);
   if (stopped) return;
   used.push(query);
   const fresh = (page?.listings ?? []).filter((listing) => !pool.has(listing.id));
@@ -330,7 +270,7 @@ async function searchRound({ query, reason, limited }) {
 
 async function checkItem(item) {
   say(`Anzeige wird geprüft: ${item.title}`);
-  const details = await readVinted(item.url, readItem);
+  const details = await visit(item.url, readItem);
   const stored = pool.get(item.id);
   stored.tried = true; // so checkBest goes on to the next one
   if (details) stored.details = details; // otherwise the offer stays unchecked and says so
@@ -395,7 +335,8 @@ function sizeOf(item) {
   return { size, ...assess({ ...base, size, measures: parseMeasures(description) }, pieces) };
 }
 
-const ranked = () => rank([...pool.values()], wanted(), document.querySelector("[name=sort]:checked").value);
+const sorting = () => document.querySelector("[name=sort]:checked").value;
+const ranked = () => rank([...pool.values()], wanted(), sorting());
 
 /** What the user's own limits leave over. */
 function visible(items) {
@@ -404,67 +345,29 @@ function visible(items) {
     && !($("#fitting").checked && ["tooSmall", "tooLarge"].includes(sizeOf(item).verdict)));
 }
 
-// textContent only: titles and descriptions are written by strangers.
-function element(tag, text, properties = {}) {
-  const node = Object.assign(document.createElement(tag), properties);
-  if (text) node.textContent = text;
-  return node;
+/** The address of an offer's picture. Offers that were not compared with a photo have none yet. */
+async function previewOf(id) {
+  const stored = pool.get(id);
+  if (!stored || stored.broken) return null;
+  stored.loading ??= loadPreview(stored);
+  await stored.loading;
+  return stored.preview ?? null;
 }
 
-const euros = (price) => `${price.toFixed(2).replace(".", ",")} €`;
-
-function picture(item) {
-  const image = element("img", "", { alt: "", src: item.preview ?? "" });
-  if (item.preview) return image;
-  const box = element("div", "", { className: "no-image" });
-  // Offers that were not compared with a photo have no picture yet.
-  const stored = pool.get(item.id);
-  if (stored && !stored.broken) {
-    stored.loading ??= loadPreview(stored);
-    stored.loading.then(() => {
-      if (!stored.preview || !box.isConnected) return;
-      image.src = stored.preview;
-      box.replaceWith(image);
-    });
-  }
-  return box;
-}
-
-function card(item, index) {
-  const row = element("li");
+function tipFor(item, index) {
   // No recommendation for something that is more likely fake than not.
-  if (index === 0 && item.fake.probability <= 0.5) {
-    const cheapest = document.querySelector("[name=sort]:checked").value === "price";
-    row.append(element("span", cheapest ? "Günstigstes Angebot" : "Bestes Gesamtpaket", { className: "tip" }));
-  }
-  const link = element("a", item.title, { href: item.url, target: "_blank", rel: "noreferrer" });
-  row.append(picture(item), link);
-  row.append(element("span", item.price === null ? "Preis unbekannt" : euros(item.price), { className: "price", title: "mit Käuferschutz, ohne Versand" }));
-  row.append(element("span", [item.brand, item.condition].filter(Boolean).join(" · ")));
-  const { size, verdict, assumed } = sizeOf(item);
-  const fit = pieces.length ? `: ${SIZES[verdict]}${assumed ? `, falls ${DEPARTMENTS[assumed]}` : ""}` : "";
-  row.append(element("span", `Größe ${size || "fehlt"}${fit}`));
-
-  const { probability, reasons, checked } = item.fake;
-  row.append(element("strong", `Fake-Wahrscheinlichkeit: ${describeProbability(probability)}`));
-  const meter = element("meter", "", { min: 0, max: 1, low: 0.25, high: 0.5, optimum: 0, value: probability });
-  meter.setAttribute("aria-hidden", "true"); // the line above says the same
-  const why = element("details", "", { open: opened.has(item.id) });
-  why.addEventListener("toggle", () => { if (why.open) opened.add(item.id); else opened.delete(item.id); });
-  why.append(element("summary", checked ? "Warum?" : "Warum? (vorläufig)"));
-  if (!checked) why.append(element("p", item.tried ? "Die Anzeige ließ sich nicht lesen." : "Beschreibung und Bewertungen sind noch nicht gelesen."));
-  why.append(...reasons.map((reason) => element("p", reason)));
-  why.append(element("p", `Übereinstimmung mit deiner Suche: ${Math.round(item.match * 100)} %.`));
-  row.append(meter, why);
-  if (!checked) {
-    const check = element("button", "Anzeige prüfen", { type: "button", className: "quiet", disabled: busy });
-    check.addEventListener("click", () => exclusive(async () => {
-      say(await checkItem(item) ? "Anzeige geprüft." : "Die Anzeige ließ sich nicht lesen. Öffne sie selbst.");
-    }, true));
-    row.append(check);
-  }
-  return row;
+  if (index > 0 || item.fake.probability > 0.5) return "";
+  return sorting() === "price" ? "Günstigstes Angebot" : "Bestes Gesamtpaket";
 }
+
+const showOffer = (item, index) => offerCard(item, {
+  tip: tipFor(item, index), fit: sizeOf(item), hasProfile: pieces.length > 0, open: opened.has(item.id), busy,
+  loadPreview: () => previewOf(item.id),
+  onToggle: (open) => (open ? opened.add(item.id) : opened.delete(item.id)),
+  onCheck: () => exclusive(async () => {
+    say(await checkItem(item) ? "Anzeige geprüft." : "Die Anzeige ließ sich nicht lesen. Öffne sie selbst.");
+  }, true),
+});
 
 function render() {
   const all = ranked();
@@ -474,14 +377,19 @@ function render() {
   $("#typical").textContent = typical ? `Üblicher Preis: etwa ${Math.round(typical)} €.` : "";
   const hidden = all.length - shown.length;
   $("#hidden-count").textContent = hidden ? `${hidden === 1 ? "Ein Teil liegt" : `${hidden} Teile liegen`} außerhalb deiner Grenzen.` : "";
-  $("#results").replaceChildren(...shown.slice(0, SHOWN).map(card));
+  $("#results").replaceChildren(...shown.slice(0, SHOWN).map(showOffer));
   $("#start").textContent = upcoming && pool.size ? "Weitersuchen" : "Suchen";
 }
 
 // --- Start ------------------------------------------------------------------------------------------------------
 
 const takePhoto = (file) => {
-  if (!file?.type.startsWith("image/")) return;
+  if (!file || busy) return;
+  // Windows, for example, does not know the type of iPhone photos (HEIC), and Chrome cannot show them either.
+  if (!file.type.startsWith("image/")) {
+    say("Dieses Bild kann ich nicht öffnen. Nimm ein JPEG oder PNG.");
+    return;
+  }
   exclusive(async () => {
     reset();
     await usePhoto(file, true);
@@ -525,7 +433,7 @@ chrome.storage.onChanged.addListener(async (changes) => {
 fillSelect(form.group, GROUPS, "Unbekannt");
 fillSelect(form.department, DEPARTMENTS, "Alle");
 pieces = await loadPieces();
-form.department.value = (await loadQuick()).department;
+form.department.value = ownDepartment = (await loadQuick()).department;
 render();
 const { wanted: handedOver } = await chrome.storage.session.get("wanted");
 if (handedOver) {

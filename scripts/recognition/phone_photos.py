@@ -1,33 +1,30 @@
 """Measure recognition on own phone photos, the way the app sees them (cut out first).
 
 Put one JPEG or PNG per garment into data/phone/photos/, then run from the project root:
-    python -m scripts.phone_photos labels
+    python -m scripts.recognition.phone_photos labels
         writes data/phone/labels.csv; fill in category, main_color and formality by hand, before looking at any answer
-    python -m scripts.phone_photos run --run finetuned --recognizer finetuned:marqo-last2-ls
-    python -m scripts.phone_photos run --run zero-shot --recognizer zero-shot
+    python -m scripts.recognition.phone_photos run --run finetuned --recognizer finetuned:marqo-last2-ls
+    python -m scripts.recognition.phone_photos run --run zero-shot --recognizer zero-shot
         add --raw to skip the cut-out, to see how much it helps
-    python -m scripts.phone_photos report --run finetuned
+    python -m scripts.recognition.phone_photos report --run finetuned
 
 Everything stays in data/, which is not in git. An interrupted run continues where it stopped.
 """
 import argparse
-import json
-import time
 from pathlib import Path
 from typing import Callable, get_args
 
 import pandas as pd
 from PIL import Image
 
-from scripts.evaluate import block
-from scripts.run_recognizer import make_recognizer
 from wardrobe.evaluation.metrics import NULL, confusion, join, load_predictions, per_class, summary
+from wardrobe.evaluation.runs import record_answers, report_block, unanswered
 from wardrobe.images import on_white, open_upright
-from wardrobe.models.attribute_recognizer import AttributeRecognizer
 from wardrobe.models.attributes import Category, Color, Formality
+from wardrobe.models.embedder import MARQO
+from wardrobe.models.recognizers import make_recognizer
 
 PHONE_DIR = Path("data/phone")
-MARQO = "hf-hub:Marqo/marqo-fashionSigLIP"
 ALLOWED = {"category": get_args(Category), "main_color": get_args(Color), "formality": get_args(Formality)}
 
 
@@ -75,30 +72,11 @@ def make_test_set(labels: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def run(photos: list[Path], output: Path, recognizer: AttributeRecognizer, prepare: Callable[[Path], Image.Image]) -> None:
-    done = {json.loads(line)["id"] for line in output.read_text(encoding="utf-8").splitlines()} if output.exists() else set()
-    todo = [photo for photo in photos if photo.name not in done]
-    print(f"{len(photos)} photos, {len(todo)} to go -> {output}", flush=True)
-    with output.open("a", encoding="utf-8") as file:
-        for number, photo in enumerate(todo, start=1):
-            image = prepare(photo)
-            record: dict = {"id": photo.name}
-            start = time.perf_counter()  # recognition only, as in run_recognizer.py
-            try:
-                record["prediction"] = recognizer.recognize_attributes(image).model_dump()
-            except Exception as error:  # a broken answer is a result too, not a reason to stop the run
-                record["error"] = f"{type(error).__name__}: {error}"
-            record["seconds"] = round(time.perf_counter() - start, 3)
-            file.write(json.dumps(record) + "\n")
-            file.flush()
-            print(f"{number}/{len(todo)} {photo.name}", flush=True)
-
-
 def load_photo(path: Path) -> Image.Image:
     return on_white(open_upright(path))
 
 
-def make_cutter(phone_dir: Path) -> Callable[[Path], Image.Image]:
+def make_cutter(phone_dir: Path) -> Callable[[str], Image.Image]:
     """Cut out with the app's model. Kept on disk, so a second recognizer sees exactly the same images."""
     from wardrobe.models.background_remover import RembgBackgroundRemover
 
@@ -106,12 +84,12 @@ def make_cutter(phone_dir: Path) -> Callable[[Path], Image.Image]:
     folder.mkdir(exist_ok=True)
     remover = None
 
-    def cut_out(photo: Path) -> Image.Image:
+    def cut_out(name: str) -> Image.Image:
         nonlocal remover
-        path = folder / f"{photo.name}.png"
+        path = folder / f"{name}.png"
         if not path.exists():
             remover = remover or RembgBackgroundRemover("birefnet-general")
-            remover.rem_background(load_photo(photo)).save(path)
+            remover.rem_background(load_photo(phone_dir / "photos" / name)).save(path)
         with Image.open(path) as image:
             image.load()
             return image
@@ -123,16 +101,16 @@ def make_report(run_name: str, test_set: pd.DataFrame, predictions: pd.DataFrame
     joined = join(test_set, predictions)
     sections = [
         f"# Phone photos: {run_name}\n",
-        block("Summary (accuracy and macro-F1 on answered cases)", summary(joined)),
+        report_block("Summary (accuracy and macro-F1 on answered cases)", summary(joined)),
     ]
     for attribute in joined["attribute"].unique():
         # Without any answer there is nothing to split into classes.
         if (joined.loc[joined["attribute"] == attribute, "prediction"] != NULL).any():
-            sections.append(block(f"{attribute}: per class", per_class(joined, attribute)))
-            sections.append(block(f"{attribute}: confusion matrix", confusion(joined, attribute)))
+            sections.append(report_block(f"{attribute}: per class", per_class(joined, attribute)))
+            sections.append(report_block(f"{attribute}: confusion matrix", confusion(joined, attribute)))
     wrong = joined[joined["prediction"] != joined["label"]]
     if len(wrong):
-        sections.append(block("Wrong or missing answers", wrong[["id", "attribute", "label", "prediction"]].set_index("id")))
+        sections.append(report_block("Wrong or missing answers", wrong[["id", "attribute", "label", "prediction"]].set_index("id")))
     return "\n".join(sections)
 
 
@@ -156,8 +134,13 @@ def main() -> None:
             print(f"  {attribute}: {', '.join(allowed)}")
     elif args.command == "run":
         model = args.model or ("qwen2.5vl:3b" if args.recognizer == "ollama" else MARQO)
-        prepare = load_photo if args.raw else make_cutter(PHONE_DIR)
-        run(find_photos(PHONE_DIR), PHONE_DIR / f"{args.run}.jsonl", make_recognizer(args.recognizer, model), prepare)
+        load = (lambda name: load_photo(PHONE_DIR / "photos" / name)) if args.raw else make_cutter(PHONE_DIR)
+        photos = [photo.name for photo in find_photos(PHONE_DIR)]
+        output = PHONE_DIR / f"{args.run}.jsonl"
+        todo = unanswered(photos, output)
+        print(f"{len(photos)} photos, {len(todo)} to go -> {output}", flush=True)
+        if todo:
+            record_answers(todo, load, make_recognizer(args.recognizer, model), model, output)
     else:
         report = make_report(
             args.run, make_test_set(read_labels(PHONE_DIR)), load_predictions(PHONE_DIR / f"{args.run}.jsonl")

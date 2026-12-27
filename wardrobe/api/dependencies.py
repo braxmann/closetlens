@@ -1,15 +1,14 @@
-# Shared by the JSON API (main.py) and the HTML pages (web/pages.py).
-# In its own file because main.py imports the pages, so the pages cannot import main.py back.
+"""What the JSON API (api/garments.py) and the HTML pages (web/pages/) get from FastAPI's Depends."""
 import os
 import sys
 from functools import cache
 
-from fastapi import Request
+from fastapi import Depends, HTTPException, Request
 from sqlalchemy import Engine
 from sqlmodel import Session
 
 from wardrobe.models.embedder import Embedder
-from wardrobe.storage.database import create_db
+from wardrobe.storage.database import Garment, create_db
 from wardrobe.storage.files import FileStorage
 
 storage = FileStorage()
@@ -30,6 +29,14 @@ def get_engine() -> Engine:
 def get_session():
     with Session(get_engine()) as session:
         yield session
+
+
+def find_garment(garment_id: int, session: Session = Depends(get_session)) -> Garment:
+    """The garment whose number is in the address, or an answer 404."""
+    garment = session.get(Garment, garment_id)
+    if garment is None:
+        raise HTTPException(status_code=404, detail="Garment not found")
+    return garment
 
 
 # A dependency like get_session, so tests can swap it for a temporary folder.

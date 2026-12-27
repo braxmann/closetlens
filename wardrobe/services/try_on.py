@@ -73,7 +73,7 @@ def render(folder: Path, stop: Event) -> GarmentStatus:
     # Its own process group: Ctrl+C in the server's terminal must not hit the renderer directly, because its exit
     # would look like a failed job. The finally block below ends it instead.
     group = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True})
-    process = subprocess.Popen([str(PYTHON), "-m", "scripts.render_try_on", str(folder), str(WEIGHTS)], **group)
+    process = subprocess.Popen([str(PYTHON), "-m", "scripts.app.render_try_on", str(folder), str(WEIGHTS)], **group)
     deadline = monotonic() + MAX_RENDER_SECONDS
     try:
         while process.poll() is None:
@@ -150,6 +150,10 @@ def process_next_try_on(session, storage, stop: Event):
             for photo in INPUT_PHOTOS:
                 (folder / photo).unlink(missing_ok=True)
     return True
+
+
+def recent_try_ons(session, count: int) -> list[TryOnJob]:
+    return session.exec(select(TryOnJob).order_by(TryOnJob.created_at.desc()).limit(count)).all()
 
 
 def delete_try_on(session, storage, job: TryOnJob) -> None:

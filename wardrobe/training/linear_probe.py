@@ -10,12 +10,15 @@ import numpy as np
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
 
-PROBES_DIR = Path("data/models")
+from wardrobe.models.recognizers import MODELS_DIR
+
+# Zero-shot accuracy of Marqo on the validation set (M5, tuned class texts), the number a probe has to beat.
+ZERO_SHOT_ACCURACY = {"category": 0.96, "main_color": 0.80, "formality": 0.82}
 
 
 def probes_path(model: str) -> Path:
     """data/models/probes_<model>.joblib: the probes only fit the embedder whose features they were trained on."""
-    return PROBES_DIR / f"probes_{model.removeprefix('hf-hub:').replace('/', '_')}.joblib"
+    return MODELS_DIR / f"probes_{model.removeprefix('hf-hub:').replace('/', '_')}.joblib"
 
 
 def save_probes(path: Path, model: str, probes: dict[str, LogisticRegression]) -> None:
@@ -41,13 +44,12 @@ def rows_for(ids: np.ndarray, vectors: np.ndarray, wanted: np.ndarray) -> np.nda
 
 
 def train_probe(X: np.ndarray, y: np.ndarray, C: float = 0.25) -> LogisticRegression:
-    return LogisticRegression(C=C, max_iter=1000,class_weight="balanced").fit(X,y)
+    return LogisticRegression(C=C, max_iter=1000, class_weight="balanced").fit(X, y)
+
 
 def accuracy(model: LogisticRegression, X: np.ndarray, y: np.ndarray) -> float:
     """Share of rows whose predicted label equals the true label."""
-    predictions = model.predict(X)
-    return (predictions == y).mean()
-
+    return (model.predict(X) == y).mean()
 
 
 def sample_per_class(labeled: pd.DataFrame, attribute: str, n: int, seed: int) -> pd.DataFrame:

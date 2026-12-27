@@ -1,36 +1,32 @@
 """Train a linear probe per attribute on the cached features and measure it on the validation set.
 
-Run from the project root: .venv/bin/python -m scripts.train_probe
-Needs data/features/<model>.npz from scripts.cache_features.
+Run from the project root: .venv/bin/python -m scripts.recognition.train_probe
+Needs data/features/<model>.npz from scripts.recognition.cache_features.
 With --save, the best probe per attribute is written to data/models/ - but only if it beats zero-shot.
 """
 import argparse
 
 import pandas as pd
 
-from scripts.cache_features import features_path
-from scripts.make_test_set import SPLIT_PATH
-from scripts.make_validation_set import VALIDATION_SET_PATH
-from wardrobe.evaluation.dataset import load_products
-from wardrobe.evaluation.split import ATTRIBUTE_MAPS, add_labels
-from wardrobe.training.features import load_features
-from wardrobe.training.linear_probe import accuracy, probes_path, rows_for, save_probes, train_probe
-
-# Zero-shot accuracy of Marqo on the validation set (M5, tuned class texts), the number to beat.
-ZERO_SHOT = {"category": 0.96, "main_color": 0.80, "formality": 0.82}
+from wardrobe.evaluation.dataset import VALIDATION_SET_PATH, load_training_products
+from wardrobe.evaluation.split import ATTRIBUTE_MAPS
+from wardrobe.models.embedder import MARQO
+from wardrobe.training.features import features_path, load_features
+from wardrobe.training.linear_probe import (
+    ZERO_SHOT_ACCURACY, accuracy, probes_path, rows_for, save_probes, train_probe,
+)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--model", default="hf-hub:Marqo/marqo-fashionSigLIP")
+    parser.add_argument("--model", default=MARQO)
     # Several values = grid search. Log scale: 0.01 -> 0.1 can matter as much as 10 -> 100.
     parser.add_argument("--C", type=float, nargs="+", default=[0.001, 0.01, 0.1, 1, 10, 100])
     parser.add_argument("--save", action="store_true", help="store the probes that beat zero-shot")
     args = parser.parse_args()
 
     ids, vectors = load_features(features_path(args.model))
-    products = add_labels(load_products()).merge(pd.read_parquet(SPLIT_PATH), on="id")
-    train = products[products["split"] == "train"]
+    train = load_training_products()
     validation_set = pd.read_parquet(VALIDATION_SET_PATH)
 
     winners = {}  # attribute -> best probe, only for attributes where it beats zero-shot
@@ -42,7 +38,7 @@ def main() -> None:
         sample = validation_set[validation_set["attribute"] == attribute]
         X_val, y_val = rows_for(ids, vectors, sample["id"].to_numpy()), sample["label"].to_numpy()
 
-        print(f"\n{attribute}: {len(y_train)} training products, zero-shot {ZERO_SHOT[attribute]:.2f} on validation")
+        print(f"\n{attribute}: {len(y_train)} training products, zero-shot {ZERO_SHOT_ACCURACY[attribute]:.2f} on validation")
         best_score, best_model, best_C = -1.0, None, None
         # The data stay the same, only the training is repeated for every C.
         for C in args.C:
@@ -53,11 +49,11 @@ def main() -> None:
                 best_score, best_model, best_C = score, model, C
 
         # The choice is made on the validation set only; the test set stays untouched for the final comparison.
-        if best_score > ZERO_SHOT[attribute]:
+        if best_score > ZERO_SHOT_ACCURACY[attribute]:
             winners[attribute] = best_model
             print(f"  -> probe (C={best_C}, {best_score:.3f}) beats zero-shot")
         else:
-            print(f"  -> zero-shot stays ({ZERO_SHOT[attribute]:.2f} >= {best_score:.3f})")
+            print(f"  -> zero-shot stays ({ZERO_SHOT_ACCURACY[attribute]:.2f} >= {best_score:.3f})")
 
     if args.save:
         path = probes_path(args.model)

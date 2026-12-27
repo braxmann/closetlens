@@ -1,44 +1,34 @@
 """Partial fine-tuning of the Marqo image tower with one head per attribute, measured on the validation set.
 
 Run from the project root (GPU strongly recommended):
-    .venv/bin/python -m scripts.finetune                      # full run
-    .venv/bin/python -m scripts.finetune --limit 512 --epochs 1   # quick check that everything works
+    .venv/bin/python -m scripts.recognition.finetune                      # full run
+    .venv/bin/python -m scripts.recognition.finetune --limit 512 --epochs 1   # quick check that everything works
 Writes data/evaluation/finetune_<run>.csv (one row per epoch) and the best model to data/models/finetune_<run>.pt.
 """
 import argparse
-import math
 import time
 from typing import cast
 
 import numpy as np
 import open_clip
 import pandas as pd
-import pyarrow.parquet as pq
 import torch
 from torch import nn
 from torch.amp.grad_scaler import GradScaler
 from torch.utils.data import DataLoader
 
-from scripts.make_test_set import SPLIT_PATH
-from scripts.make_validation_set import VALIDATION_SET_PATH
-from scripts.run_recognizer import RESULTS_DIR
-from wardrobe.evaluation.dataset import PRODUCTS_PATH, load_products
-from wardrobe.evaluation.split import ATTRIBUTE_MAPS, add_labels
+from wardrobe.evaluation.dataset import VALIDATION_SET_PATH, load_image_bytes, load_training_products
+from wardrobe.evaluation.runs import RESULTS_DIR
+from wardrobe.evaluation.split import ATTRIBUTE_MAPS
+from wardrobe.models.embedder import MARQO
+from wardrobe.models.recognizers import finetuned_path
 from wardrobe.training.finetune import (
     MISSING, GarmentDataset, MultiHeadClassifier, SmoothedCrossEntropy, add_lora, balanced_weights, count_parameters,
-    encode_labels, eval_transform, freeze_except_last_blocks, train_transform,
+    encode_labels, encode_validation_labels, eval_transform, freeze_except_last_blocks, train_transform, warmup_cosine,
 )
-from wardrobe.training.linear_probe import PROBES_DIR
 
 # Linear probe on the validation set (train_probe.py), the numbers to beat.
 PROBE = {"category": 0.980, "main_color": 0.826, "formality": 0.940}
-
-
-def load_image_bytes(ids: np.ndarray) -> list[bytes]:
-    """The compressed images in the order of ids (decoding happens later, in the DataLoader workers)."""
-    table = pq.read_table(PRODUCTS_PATH, columns=["id", "image"], filters=[("id", "in", ids.tolist())]).to_pandas()
-    by_id = dict(zip(table["id"].astype(int), table["image"]))
-    return [by_id[int(id)] for id in ids]
 
 
 def run_epoch(model, loader, criteria, device, optimizer=None, scaler=None, scheduler=None):
@@ -83,7 +73,7 @@ def run_epoch(model, loader, criteria, device, optimizer=None, scaler=None, sche
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--model", default="hf-hub:Marqo/marqo-fashionSigLIP")
+    parser.add_argument("--model", default=MARQO)
     parser.add_argument("--run", default="marqo-last2", help="name for the result files")
     parser.add_argument("--method", choices=["blocks", "lora"], default="blocks",
                         help="blocks: the last n ViT blocks learn; lora: small LoRA matrices in all 12 blocks")
@@ -107,8 +97,7 @@ def main() -> None:
     torch.manual_seed(0)
 
     # --- Data: the same training products and validation sample as the linear probe ---
-    products = add_labels(load_products()).merge(pd.read_parquet(SPLIT_PATH), on="id")
-    train = products[products["split"] == "train"].sort_values("id")
+    train = load_training_products().sort_values("id")
     if args.limit:
         train = train.sample(n=args.limit, random_state=0).sort_values("id")
     validation_set = pd.read_parquet(VALIDATION_SET_PATH)
@@ -117,11 +106,7 @@ def main() -> None:
     # The classes are the labels that occur in training; their order fixes which output number means what.
     classes = {attribute: sorted(train[attribute].dropna().unique()) for attribute in ATTRIBUTE_MAPS}
     train_labels = {a: encode_labels(train[a].to_numpy(), names) for a, names in classes.items()}
-    # Validation: per attribute only the products that are in that attribute's sample, everything else MISSING.
-    val_labels = {}
-    for attribute, names in classes.items():
-        sample = validation_set[validation_set["attribute"] == attribute].set_index("id")["label"]
-        val_labels[attribute] = encode_labels(pd.Series(val_ids).map(sample).to_numpy(), names)
+    val_labels = encode_validation_labels(validation_set, val_ids, classes)
 
     print(f"Loading {len(train)} training and {len(val_ids)} validation images ...", flush=True)
     train_data = GarmentDataset(load_image_bytes(train["id"].to_numpy()), train_labels, train_transform())
@@ -159,19 +144,14 @@ def main() -> None:
         {"params": model.heads.parameters(), "lr": args.lr_heads},
         {"params": backbone_parameters, "lr": args.lr_backbone},
     ], weight_decay=0.01)
-    # Learning rate schedule: warm up over the first 5 % of the steps, then fall along a cosine curve to zero.
-    steps = args.epochs * len(train_loader)
-    warmup = max(1, steps // 20)
-    scheduler = torch.optim.lr_scheduler.LambdaLR(
-        optimizer, lambda step: step / warmup if step < warmup else 0.5 * (1 + math.cos(math.pi * (step - warmup) / max(1, steps - warmup)))
-    )
+    scheduler = warmup_cosine(optimizer, steps=args.epochs * len(train_loader))
     scaler = GradScaler(enabled=device == "cuda")
 
     # --- Training ---
     history, best = [], -1.0
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    PROBES_DIR.mkdir(parents=True, exist_ok=True)
-    checkpoint_path = PROBES_DIR / f"finetune_{args.run}.pt"
+    checkpoint_path = finetuned_path(args.run)
+    checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
     for epoch in range(1, args.epochs + 1):
         if device == "cuda":
             torch.cuda.reset_peak_memory_stats()

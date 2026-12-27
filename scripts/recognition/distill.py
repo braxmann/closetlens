@@ -5,14 +5,13 @@ come from the cached features in seconds, so the big Marqo model never runs duri
 The student is a small pretrained timm model with one head per attribute (the MultiHeadClassifier from M6).
 
 Run from the project root:
-    .venv/bin/python -m scripts.distill --alpha 0.0 --run mobilenet-labels      # without teacher (baseline)
-    .venv/bin/python -m scripts.distill --alpha 0.7 --run mobilenet-distill     # with teacher
-    .venv/bin/python -m scripts.distill --limit 512 --epochs 1                  # quick check that everything works
+    .venv/bin/python -m scripts.recognition.distill --alpha 0.0 --run mobilenet-labels      # without teacher (baseline)
+    .venv/bin/python -m scripts.recognition.distill --alpha 0.7 --run mobilenet-distill     # with teacher
+    .venv/bin/python -m scripts.recognition.distill --limit 512 --epochs 1                  # quick check that everything works
 Writes data/evaluation/distill_<run>.csv (one row per epoch) and the best model to data/models/student_<run>.pt.
 With --limit both file names start with quick_, so a quick check never replaces a trained student.
 """
 import argparse
-import math
 import time
 
 import numpy as np
@@ -21,21 +20,17 @@ import timm
 import torch
 from torch.utils.data import DataLoader
 
-from scripts.cache_features import features_path
-from scripts.finetune import load_image_bytes
-from scripts.make_test_set import SPLIT_PATH
-from scripts.make_validation_set import VALIDATION_SET_PATH
-from scripts.run_recognizer import RESULTS_DIR
-from wardrobe.evaluation.dataset import load_products
-from wardrobe.evaluation.split import ATTRIBUTE_MAPS, add_labels
+from wardrobe.evaluation.dataset import VALIDATION_SET_PATH, load_image_bytes, load_training_products
+from wardrobe.evaluation.runs import RESULTS_DIR
+from wardrobe.models.embedder import MARQO
+from wardrobe.models.recognizers import MODELS_DIR
 from wardrobe.training.distill import multi_head_loss
-from wardrobe.training.features import load_features
+from wardrobe.training.features import features_path, load_features
 from wardrobe.training.finetune import (
-    MISSING, GarmentDataset, MultiHeadClassifier, count_parameters, encode_labels, eval_transform, train_transform,
+    MISSING, GarmentDataset, MultiHeadClassifier, count_parameters, encode_labels, encode_validation_labels,
+    eval_transform, train_transform, warmup_cosine,
 )
-from wardrobe.training.linear_probe import PROBES_DIR, load_probes, probes_path, rows_for
-
-TEACHER_MODEL = "hf-hub:Marqo/marqo-fashionSigLIP"
+from wardrobe.training.linear_probe import load_probes, probes_path, rows_for
 
 
 class TeacherDataset(GarmentDataset):
@@ -53,7 +48,7 @@ class TeacherDataset(GarmentDataset):
 
 def teacher_logits(probes: dict, ids: np.ndarray) -> dict[str, np.ndarray]:
     """Raw scores of the linear probes for the given products, one array (n_images, n_classes) per attribute."""
-    feature_ids, vectors = load_features(features_path(TEACHER_MODEL))
+    feature_ids, vectors = load_features(features_path(MARQO))
     X = rows_for(feature_ids, vectors, ids)
     result = {}
     for attribute, probe in probes.items():
@@ -100,8 +95,7 @@ def main() -> None:
     torch.manual_seed(0)
 
     # --- Data: the same training products and validation sample as probe and fine-tuning ---
-    products = add_labels(load_products()).merge(pd.read_parquet(SPLIT_PATH), on="id")
-    train = products[products["split"] == "train"].sort_values("id")
+    train = load_training_products().sort_values("id")
     if args.limit:
         train = train.sample(n=args.limit, random_state=0).sort_values("id")
     validation_set = pd.read_parquet(VALIDATION_SET_PATH)
@@ -109,13 +103,11 @@ def main() -> None:
 
     # The classes come from the teacher: output i of a student head must mean the same class as column i of the
     # teacher's logits. (Taking them from the training rows would break with --limit, when a class is missing.)
-    _, probes = load_probes(probes_path(TEACHER_MODEL))
-    classes = {attribute: list(probes[attribute].classes_) for attribute in ATTRIBUTE_MAPS}
+    _, probes = load_probes(probes_path(MARQO))
+    # An attribute has no probe if zero-shot was better. Then there is nothing to teach for it.
+    classes = {attribute: list(probe.classes_) for attribute, probe in probes.items()}
     train_labels = {a: encode_labels(train[a].to_numpy(), names) for a, names in classes.items()}
-    val_labels = {}
-    for attribute, names in classes.items():
-        sample = validation_set[validation_set["attribute"] == attribute].set_index("id")["label"]
-        val_labels[attribute] = encode_labels(pd.Series(val_ids).map(sample).to_numpy(), names)
+    val_labels = encode_validation_labels(validation_set, val_ids, classes)
 
     # The teacher has an answer for every training image, also where a label is MISSING (often formality).
     teacher = teacher_logits(probes, train["id"].to_numpy())
@@ -143,16 +135,12 @@ def main() -> None:
 
     # All weights learn (the student is small and must adapt completely), so one learning rate for all.
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01)
-    steps = args.epochs * len(train_loader)
-    warmup = max(1, steps // 20)
-    scheduler = torch.optim.lr_scheduler.LambdaLR(
-        optimizer, lambda step: step / warmup if step < warmup else 0.5 * (1 + math.cos(math.pi * (step - warmup) / max(1, steps - warmup)))
-    )
+    scheduler = warmup_cosine(optimizer, steps=args.epochs * len(train_loader))
 
     # --- Training ---
     history, best = [], -1.0
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    checkpoint_path = PROBES_DIR / f"{prefix}student_{args.run}.pt"
+    checkpoint_path = MODELS_DIR / f"{prefix}student_{args.run}.pt"
     for epoch in range(1, args.epochs + 1):
         start = time.perf_counter()
         model.train()

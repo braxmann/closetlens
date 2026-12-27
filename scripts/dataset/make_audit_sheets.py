@@ -5,19 +5,18 @@ Each tile shows our labels with the original dataset value in parentheses, e.g. 
 Look at the sheets and write the wrong attributes into the "wrong" column of audit.csv,
 e.g. "main_color" or "category main_color". Leave it empty if all labels are right.
 
-Run from the project root: .venv/bin/python -m scripts.make_audit_sheets
+Run from the project root: .venv/bin/python -m scripts.dataset.make_audit_sheets
 """
 import argparse
-from pathlib import Path
 
 import pandas as pd
 from PIL import Image, ImageDraw, ImageFont
 
-from wardrobe.evaluation.dataset import load_images, load_products
+from wardrobe.evaluation.dataset import TEST_SET_PATH, load_images, load_products
+from wardrobe.evaluation.runs import RESULTS_DIR
 from wardrobe.evaluation.split import ATTRIBUTE_MAPS
-from scripts.make_test_set import TEST_SET_PATH
 
-AUDIT_DIR = Path("data/evaluation/audit")
+AUDIT_DIR = RESULTS_DIR / "audit"
 AUDIT_PATH = AUDIT_DIR / "audit.csv"
 COLUMNS, ROWS = 5, 5
 TILE_SIZE = (240, 320)

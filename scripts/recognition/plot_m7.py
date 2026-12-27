@@ -3,7 +3,7 @@
 One panel per attribute, x = size in MB (log scale), y = validation accuracy. Each model is one line through its
 variants, from the largest (fp32) to the smallest (int8): the slope shows what every saved MB costs.
 
-Run from the project root: .venv/bin/python -m scripts.plot_m7
+Run from the project root: .venv/bin/python -m scripts.recognition.plot_m7
 Writes docs/m7_curve.png (committed, used in the README).
 """
 from pathlib import Path
@@ -12,7 +12,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.ticker import FixedLocator, NullLocator
 
-from scripts.run_recognizer import RESULTS_DIR
+from wardrobe.evaluation.runs import RESULTS_DIR
 
 OUTPUT = Path("docs/m7_curve.png")
 ATTRIBUTES = ["category", "main_color", "formality"]
@@ -40,6 +40,8 @@ def load_points() -> pd.DataFrame:
     table = pd.read_csv(RESULTS_DIR / "m7_benchmark.csv").dropna(subset=["category"])
     # onnx_fp32 is the same model as fp32 (same answers, same size); it only checked the export.
     table = table[table["variant"].isin(VARIANTS)]
+    # A model without an attribute has no value for it, and the column can be missing altogether.
+    table = table.reindex(columns=table.columns.union(ATTRIBUTES, sort=False))
     # Other students (distill.py --run ...) have no fixed color and label, so they are left out.
     known = table["model"].isin(MODELS.keys())
     if not known.all():
