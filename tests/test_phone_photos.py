@@ -2,8 +2,11 @@ import pandas as pd
 import pytest
 from PIL import Image
 
-from scripts.phone_photos import find_photos, load_photo, make_report, make_test_set, read_labels, run, update_labels
+from scripts.recognition.phone_photos import (
+    find_photos, load_photo, make_report, make_test_set, read_labels, update_labels,
+)
 from wardrobe.evaluation.metrics import load_predictions
+from wardrobe.evaluation.runs import record_answers, unanswered
 from wardrobe.models.attributes import GarmentAttributes
 
 
@@ -43,9 +46,10 @@ def test_new_photos_keep_existing_labels(phone_dir):
 def test_run_continues_and_report_counts_errors_as_missing(phone_dir):
     output = phone_dir / "fake.jsonl"
     recognizer = FakeRecognizer()
-    photos = find_photos(phone_dir)
-    run(photos[:1], output, recognizer, load_photo)
-    run(photos, output, recognizer, load_photo)
+    photos = [photo.name for photo in find_photos(phone_dir)]
+    for wanted in (photos[:1], photos):
+        todo = unanswered(wanted, output)
+        record_answers(todo, lambda name: load_photo(phone_dir / "photos" / name), recognizer, "fake", output)
     assert recognizer.calls == 3
 
     labels = pd.DataFrame({

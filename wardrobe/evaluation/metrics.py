@@ -1,4 +1,4 @@
-"""Compare a recognizer's answers (scripts/run_recognizer.py) with the frozen test set.
+"""Compare a recognizer's answers (scripts/recognition/run_recognizer.py) with the frozen test set.
 
 A model may answer null for attributes it cannot judge (material, formality). Null answers are not counted
 as errors: coverage says how often the model answered, accuracy and macro-F1 are measured on the answered
@@ -91,7 +91,7 @@ def confusion(joined: pd.DataFrame, attribute: str) -> pd.DataFrame:
 
 
 def label_noise(audit: pd.DataFrame) -> pd.DataFrame:
-    """Share of wrong and ambiguous labels per attribute from a label audit (scripts/make_audit_sheets.py).
+    """Share of wrong and ambiguous labels per attribute from a label audit (scripts/dataset/make_audit_sheets.py).
 
     Mapping errors are left out: they were fixed in label_mapping.py after the audit.
     """

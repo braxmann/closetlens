@@ -8,21 +8,24 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from wardrobe.models.embedder import Embedder
+from wardrobe.models.embedder import Embedder, short_name
 
 FEATURES_DIR = Path("data/features")
 
 
+def features_path(model: str) -> Path:
+    """data/features/<model>.npz"""
+    return FEATURES_DIR / f"{short_name(model)}.npz"
+
+
 def embed_in_batches(embedder: Embedder, images: list[Image.Image], batch_size: int = 64) -> np.ndarray:
     """One row per image, in the same order as images.
-    
+
     One image per call leaves the GPU waiting for Python; all images at once do not fit into GPU memory.
     """
-    
-    batches = []
-    for i in range(0,len(images),batch_size):
-        batches +=[embedder.embed_images(images[i: i+batch_size])] 
-    return np.concatenate(batches)
+    return np.concatenate([
+        embedder.embed_images(images[start:start + batch_size]) for start in range(0, len(images), batch_size)
+    ])
 
 
 def save_features(path: Path, ids: np.ndarray, vectors: np.ndarray) -> None:

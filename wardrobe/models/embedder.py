@@ -3,14 +3,23 @@ from typing import Protocol
 import numpy as np
 from PIL import Image
 
+# Fashion-specific, as accurate as SigLIP2 in M5 and three times faster. Used for search, recognition and training.
+MARQO = "hf-hub:Marqo/marqo-fashionSigLIP"
+
 
 class Embedder(Protocol):
-    name:str
+    name: str
+
     def embed_images(self, images: list[Image.Image]) -> np.ndarray:
         ...
 
     def embed_texts(self, texts: list[str]) -> np.ndarray:
         ...
+
+
+def short_name(model: str) -> str:
+    """For file names: "hf-hub:Marqo/marqo-fashionSigLIP" -> "marqo-fashionSigLIP", "qwen2.5vl:3b" -> "qwen2.5vl-3b"."""
+    return model.removeprefix("hf-hub:").split("/")[-1].replace(":", "-")
 
 
 class OpenClipEmbedder:

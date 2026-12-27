@@ -47,9 +47,10 @@ Die [Reviews vom 18. Dezember](docs/meilenstein-reviews.md) enthalten den aktuel
 | | **M6** Eigener Klassifikator | Eigenes Modell vs. VLM auf demselben Testset |
 | | **M7** Verkleinern | Genauigkeit vs. Größe vs. Latenz |
 | | **M8** Outfits + Auswertungen | Drei Outfitvorschläge und Trageprotokoll |
-| 3 2D-Anprobe | **M9** Try-on auf meinem Foto | Outfitformular und Warteschlange vorhanden, Bildabnahme offen |
+| 3 2D-Anprobe | **M9** Try-on auf meinem Foto | Erstes echtes Bild mit Demo-Foto gerechnet, Lauf mit meinem Foto am PC offen |
 | | **M9b** Browser-Erweiterung für Vinted | Größenprüfung vorhanden, Anprobe-Bild offen |
 | | **M9c** Bestes Angebot auf Vinted finden | Suche per Foto oder Link vorhanden, Prüfung im Alltag offen |
+| | **M9d** Mein Twin | 3D-Körper aus Größe und Gewicht, fremde Teile auf meinem Foto |
 | 4 3D-Anprobe | **M10** Schnittmuster aus Maßen | T-Shirt-Schnittmuster aus meinen Maßen (Mac) |
 | | **M11** Drapieren | das T-Shirt in 3D simuliert (PC) |
 | | **M12** Mein Körper | SMPL-X und Anny an meine Maßband-Werte angepasst und verglichen, T-Shirt darauf |
@@ -83,7 +84,7 @@ Nächstes Ziel: mein gestreiftes T-Shirt (Nr. 4) und meine Jeans (Nr. 1) zusamme
 
 Schritt 3 kommt vor Schritt 4, weil das Körpermodell das größte Risiko ist und das Shirt auch auf der Standardfigur funktioniert.
 Sind beide Körpermodelle zu ungenau, nehme ich das bessere und notiere die Abweichung. Shirt und Jeans werden einzeln
-simuliert und können sich am Bund durchdringen (`scripts.check_layers`). Klein und jederzeit möglich: die deutsche Suche
+simuliert und können sich am Bund durchdringen (`scripts.body3d.check_layers`). Klein und jederzeit möglich: die deutsche Suche
 verbessern („weißes Hemd“ findet schlechter als „white shirt“). M14 folgt erst mit guten Maßen aus Schritt 4.
 
 Laufend, nach jeder Stufe: README, Architekturdiagramm und Demo-GIF ergänzen.
@@ -133,7 +134,7 @@ Gleiches Muster wie `frage_vlm` aus `vlm_hand.py`, aber jetzt hinter einem Proto
 - Aufgabe: Protocol plus Ollama-Implementierung, mit dem Modellnamen als Parameter.
 - Experiment: Originalfoto vs. freigestellt auf weißem vs. freigestellt auf grauem Hintergrund. Welche Variante beschreibt das VLM am besten?
 
-#### Schritt 5 – `scripts/analyze.py`
+#### Schritt 5 – `scripts/recognition/analyze.py`
 - Lesen: [argparse-Tutorial](https://docs.python.org/3/howto/argparse.html), nur die ersten Abschnitte.
 - Aufgabe: `analyze.py foto.jpg [weitere.jpg ...]` stellt frei, beschreibt und schreibt `output/<name>.png` und `output/<name>.json`.
   Das Skript kennt nur die Schnittstellen. Welche Implementierung benutzt wird, entscheidet **eine** Stelle im Skript.
@@ -168,7 +169,7 @@ Macro-F1, Konfusionsmatrix.
   Hoodies/Strickjacken zwischen jacket und sweater und zweifelhafte „Brown“-Labels.
 
 **Offen, als Experiment nach M5:**
-1. ~~Validierungsset aus den Trainingsgruppen ziehen.~~ Erledigt in M5 (`scripts/make_validation_set.py`). Prompt-Varianten nur dort testen, nie am Testset.
+1. ~~Validierungsset aus den Trainingsgruppen ziehen.~~ Erledigt in M5 (`scripts/dataset/make_validation_set.py`). Prompt-Varianten nur dort testen, nie am Testset.
 2. Prompt v2 mit festgelegten Definitionen: Polos zählen als `t-shirt`. `main_color` ist die Grundfarbe des Stoffs,
    Drucke und Akzente gehören in `pattern`, „multicolor“ nur ohne dominierende Farbe.
 3. Prompt v2 einfrieren und auf dem Testset vergleichen: 3B gegen ein größeres lokales VLM (Qwen2.5-VL 7B / Qwen3-VL),
@@ -247,7 +248,7 @@ bettet das Bild einmal ein, fragt die gespeicherten Probes und für alle anderen
   main_color knapp: 0,83 gegen 0,80. Auf Validierungsbildern: category 0,98, main_color 0,83, formality 0,94, 0,01 s pro Bild.
 - formality hat nur 100 Validierungsbeispiele; C=100 gewinnt dort mit 0,94 gegen 0,92, das ist im Rauschen.
 
-**Teil 2 erledigt: Partielles Feintuning** (`scripts/finetune.py`, RTX 2070). Marqo-Bildturm plus je ein Linear-Kopf pro
+**Teil 2 erledigt: Partielles Feintuning** (`scripts/recognition/finetune.py`, RTX 2070). Marqo-Bildturm plus je ein Linear-Kopf pro
 Attribut; nur die letzten n der 12 ViT-Blöcke lernen. Zwei Lernraten (Köpfe 1e-3, Blöcke 2e-5), Warmup + Kosinus,
 Mixed Precision (float16), Augmentation nur Zuschnitt + Spiegeln (keine Farbänderung, main_color ist ein Label).
 
@@ -313,8 +314,8 @@ mehr unterstützt), um zu sehen, was `compile()`/`fit()` einem abnehmen.
 **Noch offen:**
 Dynamisches int8 für die Marqo-Probe wurde am 18. Dezember am vorhandenen Export gemessen (category 0,977).
 
-1. Am PC: `python -m scripts.benchmark --models marqo-probe marqo-finetuned` für Marqo-int8 (dynamisch und statisch) und das feingetunte Marqo,
-   danach `python -m scripts.plot_m7`.
+1. Am PC: `python -m scripts.recognition.benchmark --models marqo-probe marqo-finetuned` für Marqo-int8 (dynamisch und statisch) und das feingetunte Marqo,
+   danach `python -m scripts.recognition.plot_m7`.
 2. Optional: Schüler als `OnnxAttributeRecognizer` in die App (4,7 MB statt 372 MB), Marqo bliebe für Suche und Pattern.
 
 ### M8 – Outfits und Auswertungen (2 Sessions)
@@ -329,7 +330,10 @@ Dynamisches int8 für die Marqo-Probe wurde am 18. Dezember am vorhandenen Expor
 **Kandidat:** FASHN VTON 1.5 (Apache-2.0, laut Model Card ca. 8 GB VRAM, also an der Grenze). Die GPU-Warteschlange muss
 Ollama entladen, bevor sie die Anprobe startet. Für Fotos von mir ist auch eine Cloud-GPU erlaubt.
 **Fertig, wenn:** Ein in der App gewähltes Outfit ein Bild von mir in diesem Outfit ergibt.
-**Teilweise umgesetzt (18. Dez 2026).** Formulare, Statusseite und lokaler Worker sind vorhanden. Für die Abnahme fehlt der erfolgreiche Bildlauf auf dem Zielserver.
+**Teilweise umgesetzt (18. Dez 2026).** Formulare, Statusseite und lokaler Worker sind vorhanden.
+**Erstes echtes Bild (27. Dez 2026)** mit den Demo-Bildern von FASHN, gerechnet auf einer CPU ohne Grafikkarte: 12 Schritte, 32 Minuten,
+7,3 GB Arbeitsspeicher, 576 × 864 Pixel. Schnitt, Aufdruck, Haltung und Tattoo stimmen, der Gürtel der Person ist verschwunden. Für die Abnahme fehlt
+der Lauf mit meinem Foto auf dem PC (dort 20 Schritte, Zeit und VRAM messen).
 
 ### M9b – Browser-Erweiterung für Vinted
 **Neu:** Aufbau einer Chrome-Erweiterung (Manifest V3, Rechte, Code in fremden Seiten), Text mit Regeln auswerten.
@@ -383,6 +387,56 @@ Quellen: Maße in cm aus der Beschreibung, gleiche Marke, Etikett.
 - Verkäuferbewertung und Fotozahl sind nur an nachgebauten Seiten getestet.
 
 **Noch offen:** die ganze Suche auf dem echten Vinted (bisher nur Nachbau), Bildähnlichkeit an echten Vinted-Fotos prüfen und die Fake-Faktoren an Fällen, bei denen ich die Wahrheit kenne.
+
+### M9d – Mein Twin
+**Neu:** Regression mit Unsicherheit, bedingte Normalverteilung, Hauptrichtungen einer Körperform, dieselbe Rechnung in Python und JavaScript.
+**Ziel:** Ein Körper mit meinen Maßen ohne Maßband, und eigene wie fremde Teile auf meinem Foto.
+**Umgesetzt (Dez 2026)** auf der Seite „Mein Twin“:
+- **Größe und Gewicht reichen für den Anfang.** Gelernt an 2.018 gescannten Menschen ([BodyM](https://registry.opendata.aws/bodym/)), geprüft an
+  487 anderen. Mittlerer Fehler je nach Gruppe: Brust 2,8 bis 3,1 cm, Taille 3,2 bis 3,4, Hüfte 1,9 bis 2,3, Innenbein 1,8.
+- **Jedes Maß hat eine Spanne.** Sie sagt, wie stark sich Menschen gleicher Größe und gleichen Gewichts unterscheiden. Nachgezählt: 63 bis 79 %
+  der echten Werte liegen darin, erwartet wären 68 %.
+- **Ein Maß vom Maßband verbessert auch die anderen.** Wer mehr Taille hat als geschätzt, hat meist auch mehr Brust. Genau das rechnet die
+  bedingte Normalverteilung aus (`predict` in `wardrobe/twin/statistics.py`).
+- **Vom Maß zum Körper:** Aus 1.200 zufälligen Anny-Körpern je Geschlecht lernt `shape.py`, wohin jeder Punkt wandert, wenn ein Maß um 1 cm
+  wächst. Ein Maßband auf dem Mesh prüft nach, sechs Korrekturrunden treffen jedes Maß genau.
+- **Der Browser rechnet.** Python bereitet nur die Datei vor (`scripts.app.build_twin`, 2,5 MB). So reagiert der Körper sofort, und meine Angaben
+  verlassen das Gerät nicht. Ein Test vergleicht beide Rechnungen.
+- **Anprobe fremder Teile:** Bild aus dem Internet hochladen, auf Wunsch mit einem Teil aus meinem Schrank. Mein Foto speichere ich einmal.
+
+**Foto statt Maßband? Gemessen und erst einmal weggelassen.** Umrisse von vorn und der Seite senken den mittleren Fehler im Labor von 1,8 auf 1,4 cm,
+bei Handyfotos im Alltag nur von 2,0 auf 1,85 cm. Die Taille wird dort gar nicht besser (3,6 cm). Vermutlich liegt
+es an der Kamera: Mit künstlich gekippten Umrissen im Training wurde das Ergebnis besser, ganz ausgeglichen war es damit nicht.
+Einmal die Taille messen senkt den Fehler stärker, auf 1,5 cm.
+
+**Grenzen:** BodyM darf nur nicht-kommerziell genutzt werden, die Modelldatei liegt deshalb unter `data/`. Der Körper hat meine Maße, aber
+nicht mein Gesicht und nicht meine Haltung. Für die Schnittmuster-Simulation bleibt der Körpervergleich aus M12.
+
+**Noch offen:** der Bildlauf mit meinem Foto auf dem PC (M9) und ein Knopf in der Erweiterung, der das Artikelfoto direkt an die Anprobe schickt.
+
+### Zwischenschritt – Code-Review und Aufräumen (Dez 2026)
+Zuerst Fehler beheben, danach umbauen, in getrennten Commits. So sieht man, ob der Umbau etwas kaputt gemacht hat.
+
+**Was kaputt war:** Abgebrochene Uploads wurden angenommen. Transparente Shop-Bilder wurden schwarz. Das Bearbeiten-Formular wählte vor der Erkennung
+„T-Shirt, Schwarz“ aus. Nach dem Löschen meines Fotos lagen noch Kopien in den Anproben. Die Outfitseite brauchte bei 200 Teilen fast 20 Sekunden.
+
+**Wie der Code jetzt aufgeteilt ist:**
+- **Eine Datei pro Seite** in `wardrobe/web/pages/` statt einer mit 390 Zeilen. Die JSON-API steht für sich in `wardrobe/api/garments.py`.
+- **Skripte leihen sich nichts mehr voneinander.** Was mehrere brauchen, liegt in `wardrobe/`: Pfade und Trainingsdaten in `evaluation/dataset.py`,
+  fortsetzbare Läufe in `evaluation/runs.py`, die Modellwahl in `models/recognizers.py`.
+- **Skripte nach Thema:** `dataset`, `recognition`, `app` und `body3d`. Aus `python -m scripts.evaluate` wird `python -m scripts.recognition.evaluate`.
+- **Bilder** drehen und auf Weiß setzen passiert nur noch in `wardrobe/images.py`, vorher gab es das viermal.
+
+**Woran man merkt, dass der Umbau nichts verändert hat:** Alte und neue Fassung liefen mit demselben Kunstdatensatz durch die ganze Kette, vom
+Testset bis zum Feintuning, und schrieben dieselben Ergebnisse.
+**Verworfen:** die Skripte zu einem einzigen Programm mit Unterbefehlen zusammenzulegen. Dann bräuchte jeder Aufruf alle Bibliotheken, und FASHN
+und GarmentCode laufen absichtlich in eigenen Umgebungen.
+
+**Zweiter Durchgang:** Ein Maß wie 84,3 cm wurde auf der Twin-Seite still ignoriert, ein Doppelklick beim Speichern des Fotos konnte abstürzen, und
+manche Fotos mit kaputten Kameradaten auch. Dazu eine Lücke, die es schon länger gab: **DNS-Rebinding.** Eine fremde Webseite lässt ihren Namen nach
+dem Laden auf meinen Server zeigen und kann dann mitlesen, auch mein Foto. Der Browser schickt aber den fremden Namen mit. Deshalb antwortet der Server
+nur noch auf IP-Adressen und Heimnetz-Namen (`wardrobe/api/protection.py`). Ein Tailscale-Name muss in `CLOSETLENS_HOSTS` stehen.
+**Verworfen:** eine feste Liste erlaubter Adressen. Bekommt der PC eine neue IP-Adresse, wäre das Handy ausgesperrt.
 
 ## Stufe 4 – 3D-Anprobe mit Schnittmustern
 

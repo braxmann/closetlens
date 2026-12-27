@@ -1,16 +1,24 @@
 import logging
+from io import BytesIO
 
 import numpy as np
 from PIL import Image
 from sqlalchemy import update
 from sqlmodel import select
 
+from wardrobe.images import open_upright
 from wardrobe.storage.database import Garment, GarmentStatus
 
 logger = logging.getLogger(__name__)
 
 
-def create_garment(session, storage, data) -> Garment:
+def finished_garments(session) -> list[Garment]:
+    return session.exec(select(Garment).where(Garment.status == GarmentStatus.DONE).order_by(Garment.id)).all()
+
+
+def create_garment(session, storage, data: bytes) -> Garment:
+    """Save a photo and queue it for the worker. Raises UnreadableImage."""
+    open_upright(BytesIO(data))  # better to say it now than to show "Fehler" minutes later
     path = storage.save_photo(data)
     garment = Garment(photo_path=str(path))
     session.add(garment)

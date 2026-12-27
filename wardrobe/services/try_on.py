@@ -2,16 +2,19 @@
 import json
 import logging
 import os
+import shutil
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 from threading import Event
 from time import monotonic
+from typing import BinaryIO, Literal
 from uuid import uuid4
 
-from PIL import Image, ImageOps
 from sqlalchemy import update
 from sqlmodel import select
 
+from wardrobe.images import on_white, open_upright
 from wardrobe.storage.database import GarmentStatus, TryOnJob
 
 logger = logging.getLogger(__name__)
@@ -23,6 +26,40 @@ PYTHON = Path("data/m9/venv") / ("Scripts/python.exe" if os.name == "nt" else "b
 WEIGHTS = Path("data/m9/weights")
 EXAMPLE = Path("data/m9/fashn/examples/data/model.webp")
 MAX_RENDER_SECONDS = 30 * 60
+INPUT_PHOTOS = ("person.jpg", "garment.jpg")
+
+Region = Literal["tops", "bottoms", "one-pieces"]
+# FASHN wants to know what a garment photo shows: the garment alone, or someone wearing it.
+PhotoType = Literal["flat-lay", "model"]
+
+
+class NothingToWear(ValueError):
+    """None of the garments can be shown, or a cut-out picture is missing."""
+
+
+@dataclass
+class ShopPhoto:
+    """A garment the user does not own, for example a picture from an online shop."""
+    image: BinaryIO
+    region: Region
+    photo_type: PhotoType
+
+
+def is_installed() -> bool:
+    return PYTHON.is_file() and (WEIGHTS / "model.safetensors").is_file()
+
+
+def save_photo(photo: BinaryIO | Path, target: Path) -> None:
+    """Save as JPEG. Raises UnreadableImage before anything is written, so a bad upload never replaces a good photo."""
+    image = on_white(open_upright(photo))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    # A name of its own, because a double click on "Speichern" saves twice at the same time.
+    temporary = target.with_name(f"{uuid4().hex}.tmp")
+    try:
+        image.save(temporary, format="JPEG", quality=95)
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def layers_for(garments):
@@ -40,7 +77,7 @@ def render(folder: Path, stop: Event) -> GarmentStatus:
     # Its own process group: Ctrl+C in the server's terminal must not hit the renderer directly, because its exit
     # would look like a failed job. The finally block below ends it instead.
     group = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True})
-    process = subprocess.Popen([str(PYTHON), "-m", "scripts.render_try_on", str(folder), str(WEIGHTS)], **group)
+    process = subprocess.Popen([str(PYTHON), "-m", "scripts.app.render_try_on", str(folder), str(WEIGHTS)], **group)
     deadline = monotonic() + MAX_RENDER_SECONDS
     try:
         while process.poll() is None:
@@ -63,22 +100,33 @@ def render(folder: Path, stop: Event) -> GarmentStatus:
                 process.wait()
 
 
-def queue_try_on(session, storage, garments, portrait):
+def queue_try_on(session, storage, garments, portrait, shop: ShopPhoto | None = None) -> TryOnJob:
+    """Queue an outfit: garments from the wardrobe, a garment from a shop photo, or both together."""
     layers = layers_for(garments)
-    if not layers or any(not g.cutout_path or not Path(g.cutout_path).is_file() for g in layers):
-        raise ValueError("Für die Anprobe fehlen freigestellte Teile.")
+    if shop:
+        # The shop garment takes the place of an own one: a new top replaces the top, a dress replaces everything.
+        layers = [g for g in layers if {CATEGORIES[g.category], shop.region} == {"tops", "bottoms"}]
+    if not layers and not shop:
+        raise NothingToWear("No garment can be shown")
+    if any(not g.cutout_path or not Path(g.cutout_path).is_file() for g in layers):
+        raise NothingToWear("A garment has no cut-out picture yet")
     job = TryOnJob(id=uuid4().hex)
     folder = storage.base_dir / "try_on" / job.id
     folder.mkdir(parents=True)
     try:
-        with Image.open(portrait) as image:
-            ImageOps.exif_transpose(image).convert("RGB").save(folder / "person.jpg", quality=95)
-        pieces = [{"path": str(Path(g.cutout_path).resolve()), "category": CATEGORIES[g.category]} for g in layers]
+        save_photo(portrait, folder / "person.jpg")
+        pieces = [
+            {"path": str(Path(g.cutout_path).resolve()), "category": CATEGORIES[g.category], "photo_type": "flat-lay"}
+            for g in layers
+        ]
+        if shop:
+            picture = folder / "garment.jpg"
+            save_photo(shop.image, picture)
+            pieces.append({"path": str(picture.resolve()), "category": shop.region, "photo_type": shop.photo_type})
         (folder / "layers.json").write_text(json.dumps(pieces))
         session.add(job)
         session.commit()
     except Exception:
-        import shutil
         shutil.rmtree(folder)
         raise
     return job
@@ -101,4 +149,18 @@ def process_next_try_on(session, storage, stop: Event):
             status = GarmentStatus.FAILED
         session.execute(row.values(status=status))
         session.commit()
+        if status != GarmentStatus.PENDING:
+            # Not needed any more. Otherwise "Foto löschen" would leave a copy in every job.
+            for photo in INPUT_PHOTOS:
+                (folder / photo).unlink(missing_ok=True)
     return True
+
+
+def recent_try_ons(session, count: int) -> list[TryOnJob]:
+    return session.exec(select(TryOnJob).order_by(TryOnJob.created_at.desc()).limit(count)).all()
+
+
+def delete_try_on(session, storage, job: TryOnJob) -> None:
+    shutil.rmtree(storage.base_dir / "try_on" / job.id, ignore_errors=True)
+    session.delete(job)
+    session.commit()

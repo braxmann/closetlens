@@ -372,6 +372,18 @@ a {
   font-size: 12px;
 }
 
+.upload-error {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--error);
+  font-size: 12px;
+}
+
+.upload-error:empty {
+  display: none;
+}
+
 .upload.htmx-request .htmx-indicator {
   display: block;
 }
@@ -494,4 +506,25 @@ a {
 .sections a, .wear a { color: inherit; text-underline-offset: .2em; }
 .wear { width: 100%; border-collapse: collapse; }
 .wear td, .wear th { padding: .65rem .3rem; text-align: left; border-bottom: 1px solid #ccc; }
-#fitting { width: 100%; height: min(65vh, 640px); touch-action: none; }
+#fitting, #twin { display: block; width: 100%; height: min(65vh, 640px); touch-action: none; }
+#fitting[hidden] { display: none; }
+
+/* Twin page */
+/* Phone: the body stays in view while the sliders below it are moved. */
+@media (max-width: 799px) {
+  .twin-view { position: sticky; top: 0; z-index: 1; background: var(--bg); }
+  .twin-view #twin { height: 42vh; }
+}
+.field input[type="range"] { padding: 10px 0; border: 0; accent-color: var(--text); }
+.field output { color: var(--text); letter-spacing: 0; text-transform: none; font-size: 14px; }
+.hint { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+#twin-hint { margin: 0; }
+#twin-hint:empty { display: none; }
+summary { cursor: pointer; }
+details .field { margin-top: 14px; }
+#measures { display: grid; grid-template-columns: 1fr auto; gap: 6px 20px; margin: 0; }
+#measures dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.try-ons { display: flex; flex-wrap: wrap; gap: 16px; margin: 0; padding: 0; list-style: none; }
+.try-ons a { display: grid; place-content: center; width: 120px; height: 180px; border-bottom: 1px solid var(--line); color: var(--muted); }
+.try-ons img { width: 120px; height: 180px; object-fit: contain; }
+.person { display: block; max-width: 100%; max-height: 420px; margin-block: 16px; }

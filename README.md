@@ -22,6 +22,24 @@ phone / browser ──► FastAPI + htmx pages
 
 Every model sits behind a small Python interface (`typing.Protocol`), so I can swap one without touching the API or the database, and the tests run with fakes instead of a GPU.
 
+<details>
+<summary>Where to find what in the code</summary>
+
+| Folder | Content |
+|---|---|
+| `wardrobe/api/` | the web server: startup, JSON API, shared dependencies, protection against other websites |
+| `wardrobe/web/` | HTML pages (one file per area in `pages/`), templates, CSS and JavaScript |
+| `wardrobe/services/` | the rules: garments, outfits, try-on jobs |
+| `wardrobe/jobs/` | the worker that runs the models one after the other |
+| `wardrobe/models/` | everything around the models: cut out, recognise, embed |
+| `wardrobe/storage/` | database and image files |
+| `wardrobe/twin/` | body measurements and body shape for "Mein Twin" |
+| `wardrobe/evaluation/`, `training/`, `compression/` | dataset, metrics, fine-tuning, ONNX export |
+| `scripts/` | command line programs by topic: `dataset`, `recognition`, `app`, `body3d` |
+| `extension/` | the Chrome extension for Vinted |
+
+</details>
+
 ## Which model recognises clothes best?
 
 I started by asking a local vision language model and then wanted to know if I could beat it. All four approaches were measured on the same frozen test set of shop photos:
@@ -57,7 +75,7 @@ python3.12 -m venv .venv
 
 On a Mac the models are off by default, so uploads just wait in the database. Put `CLOSETLENS_MODELS=1` in front of the last command to turn them on.
 
-Then open <http://127.0.0.1:8001>, or `http://<IP of your computer>:8001` on a phone in the same Wi-Fi. There is no login, so keep it inside your home network.
+Then open <http://127.0.0.1:8001>, or `http://<IP of your computer>:8001` on a phone in the same Wi-Fi. There is no login, so keep it inside your home network. The app only answers to IP addresses and home network names such as `my-pc.local`. If you use another name, for example with Tailscale, start it with `CLOSETLENS_HOSTS=that.name`.
 
 My fine-tuned weights are not in the repo. Without them the app falls back to zero-shot recognition.
 
@@ -79,6 +97,19 @@ The order matters. From 1.27 on, onnxruntime is built for CUDA 13 and silently f
 
 Run the tests with `python -m pytest`. [Ollama](https://ollama.com) with `qwen2.5vl:3b` is only needed to repeat the vision language model comparison.
 
+## My twin
+
+The page "Mein Twin" shows a 3D body with your measurements. Height and weight are enough to start: the measurements are estimated from 2,018 people who were scanned in 3D, and each one comes with an honest range. On 487 other people the average error was about 3 cm for chest and waist and 2 cm for hips. If you own a tape measure, one real value also improves the others. Everything is calculated in the browser.
+
+On the same page you can save a photo of yourself and try on a garment from the internet, alone or together with something from your wardrobe. This needs [FASHN VTON 1.5](https://github.com/fashn-AI/fashn-vton-1.5) and a graphics card on the server.
+
+The body needs a model file, which is built once from [BodyM](https://registry.opendata.aws/bodym/) (non-commercial use only, so it is not in the repo) and [Anny](https://github.com/naver/anny):
+
+```bash
+.venv/bin/python -m pip install anny==0.6.2
+.venv/bin/python -m scripts.app.build_twin
+```
+
 ## Browser extension for Vinted
 
 [`extension/`](extension) is a small Chrome extension for second-hand shopping. It works without the ClosetLens server and keeps everything in the browser.
@@ -98,7 +129,7 @@ To install it, run `npm install` in the `extension` folder (needs Node), open `c
 
 ## What's next
 
-I want to try clothes on a 3D avatar. So far I have simulated a T-shirt on two reference bodies, but my own body and my own clothes are still missing. Trying outfits on a photo is built into the app, but I have not completed a real run yet. What works and what doesn't is listed in [docs/meilenstein-reviews.md](docs/meilenstein-reviews.md) (German).
+I want to try clothes on my 3D body. So far I have simulated a T-shirt on two reference bodies, but not yet on my twin and not with my own clothes. Trying clothes on a photo is built into the app. A first real run with a demo photo worked (32 minutes without a graphics card), a run with my own photo is still missing. What works and what doesn't is listed in [docs/meilenstein-reviews.md](docs/meilenstein-reviews.md) (German).
 
 This is a learning project, and I build it together with Claude Code. My notes, including the wrong turns, are in [LERNPFAD.md](LERNPFAD.md) (German).
 

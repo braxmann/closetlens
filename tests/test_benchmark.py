@@ -1,6 +1,6 @@
 import pandas as pd
 
-from scripts.benchmark import save_rows
+from scripts.recognition.benchmark import save_rows
 
 
 def test_only_measured_models_are_replaced(tmp_path):
