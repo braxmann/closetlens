@@ -9,6 +9,8 @@ from PIL import Image
 from pydantic import BaseModel
 import yaml
 
+from wardrobe.images import on_white
+
 
 class Style(BaseModel):
     category: Literal["top", "pants", "unsupported"]
@@ -46,10 +48,8 @@ def main():
     parser.add_argument("--side-length-cm", type=float, help="Target bodice length before shoulder shaping")
     args = parser.parse_args()
     with Image.open(args.cutout) as image:
-        rgba = image.convert("RGBA")
-        rgba.thumbnail((768, 768))
-        rgb = Image.new("RGB", rgba.size, "white")
-        rgb.paste(rgba, mask=rgba.getchannel("A"))
+        rgb = on_white(image)
+        rgb.thumbnail((768, 768))
         buffer = BytesIO()
         rgb.save(buffer, "JPEG")
     reply = Client(host="http://127.0.0.1:11434").chat(model=args.model, format=Style.model_json_schema(),

@@ -346,3 +346,75 @@ def test_shop_garment_with_own_garments(client, tmp_path, try_on_installed, regi
 def test_useless_try_on_requests_leave_nothing_behind(client, tmp_path, try_on_installed, data, files):
     assert client.post("/try-on", data=data, files=files).status_code == 422
     assert not list((tmp_path / "try_on").glob("*"))
+
+
+def test_broken_upload_is_refused_and_not_saved(client, tmp_path):
+    for path in ("/upload", "/garments"):
+        assert client.post(path, files={"photo": ("photo.jpeg", b"not a photo", "image/jpeg")}).status_code == 422
+    truncated = photo_bytes()[:-60]
+    assert client.post("/upload", files={"photo": ("photo.jpeg", truncated, "image/jpeg")}).status_code == 422
+    assert client.get("/garments").json() == []
+    assert not (tmp_path / "originals").exists()
+
+
+def test_forms_from_other_websites_are_refused(client):
+    photo = {"photo": ("me.jpeg", photo_bytes(), "image/jpeg")}
+    for origin in ("https://evil.example", "null"):
+        assert client.post("/twin/photo", files=photo, headers={"origin": origin}).status_code == 403
+    assert client.get("/twin/photo").status_code == 404
+    client.post("/twin/photo", files=photo, headers={"origin": "http://testserver"})
+    assert client.get("/twin/photo").status_code == 200
+
+
+def test_people_get_a_readable_error_page(client):
+    page = client.get("/items/99", headers={"accept": "text/html"})
+    assert page.status_code == 404 and "Hoppla" in page.text
+    broken = client.post("/twin/photo", files={"photo": ("me.jpeg", b"x")}, headers={"accept": "text/html"})
+    assert broken.status_code == 422 and "JPEG oder PNG" in broken.text
+    assert client.get("/items/99").json() == {"detail": "Garment not found"}
+
+
+def test_edit_form_preselects_nothing_before_recognition(client):
+    upload(client)
+    assert client.get("/items/1").text.count("Bitte wählen") == 3
+    client.post("/items/1", data={"category": "shirt", "main_color": "red", "pattern": "solid"})
+    assert "Bitte wählen" not in client.get("/items/1").text
+
+
+def test_blank_search_shows_everything(client):
+    upload(client)  # has no embedding yet, so a real search could not find it
+    assert 'id="garment-1"' in client.get("/", params={"q": "  "}).text
+
+
+def test_transparent_shop_picture_gets_a_white_background(client, tmp_path, try_on_installed):
+    from wardrobe.storage.database import TryOnJob
+    buffer = BytesIO()
+    Image.new("RGBA", (8, 8), (0, 0, 0, 0)).save(buffer, format="PNG")
+    client.post("/try-on", files={"shop_photo": ("shop.png", buffer.getvalue(), "image/png")})
+    with Session(client.engine) as session:
+        folder = tmp_path / "try_on" / session.exec(select(TryOnJob)).one().id
+    with Image.open(folder / "garment.jpg") as image:
+        assert image.getpixel((4, 4)) == (255, 255, 255)
+
+
+def test_finished_try_on_is_listed_and_can_be_deleted(client, tmp_path, try_on_installed):
+    from wardrobe.storage.database import GarmentStatus, TryOnJob
+    page = client.post("/try-on", files={"shop_photo": ("shop.jpeg", photo_bytes(), "image/jpeg")}).url.path
+    folder = tmp_path / "try_on" / page.rsplit("/", 1)[1]
+    assert client.get(f"{page}/result").status_code == 404
+
+    def set_status(status):
+        with Session(client.engine) as session:
+            session.exec(select(TryOnJob)).one().status = status
+            session.commit()
+
+    set_status(GarmentStatus.PROCESSING)
+    assert client.post(f"{page}/delete").status_code == 409
+    set_status(GarmentStatus.DONE)
+    Image.new("RGB", (4, 4)).save(folder / "result.png")
+    assert client.get(f"{page}/result").headers["cache-control"] == "no-store"
+    assert f"{page}/result" in client.get("/twin").text
+    client.post(f"{page}/delete")
+    assert not folder.exists()
+    assert client.get(page).status_code == 404
+    assert page not in client.get("/twin").text

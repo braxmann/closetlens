@@ -74,6 +74,8 @@ def main() -> None:
     todo = [id for id in ids if id not in done]
     print(f"{len(ids)} {args.set} images, {len(done)} already done, {len(todo)} to go -> {output}", flush=True)
 
+    if not todo:
+        return
     recognizer = make_recognizer(args.recognizer, args.model)
     images = load_images(todo)
     with output.open("a", encoding="utf-8") as file:

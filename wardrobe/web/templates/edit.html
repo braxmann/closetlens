@@ -26,7 +26,9 @@
     {% for field, title in [("category", "Art"), ("main_color", "Hauptfarbe"), ("pattern", "Muster")] %}
       <div class="field">
         <label for="{{ field }}">{{ title }}</label>
-        <select id="{{ field }}" name="{{ field }}">
+        <select id="{{ field }}" name="{{ field }}" required>
+          {# Not recognised yet: without this the first value would be selected and saved by accident. #}
+          {% if not garment[field] %}<option value="" selected disabled>Bitte wählen</option>{% endif %}
           {% for value in options[field] %}
             <option value="{{ value }}" {% if value == garment[field] %}selected{% endif %}>{{ value | label }}</option>
           {% endfor %}

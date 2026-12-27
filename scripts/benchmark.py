@@ -26,7 +26,8 @@ from scripts.run_recognizer import RESULTS_DIR
 from wardrobe.compression.export import export_onnx, onnx_predict, quantize_int8, quantize_int8_static
 from wardrobe.evaluation.benchmark import measure_latency, model_size_mb
 from wardrobe.evaluation.dataset import load_images
-from wardrobe.models.finetuned import flatten_on_white, load_finetuned
+from wardrobe.images import on_white
+from wardrobe.models.finetuned import load_finetuned
 from wardrobe.training.finetune import MultiHeadClassifier, eval_transform
 from wardrobe.training.linear_probe import PROBES_DIR, load_probes, probes_path
 
@@ -152,7 +153,7 @@ def calibration_inputs(transform, n: int = CALIBRATION_IMAGES) -> list[np.ndarra
     split = pd.read_parquet(SPLIT_PATH)
     train_ids = split[split["split"] == "train"]["id"].sample(n=n, random_state=0).tolist()
     images = load_images(train_ids)
-    return [cast(torch.Tensor, transform(flatten_on_white(images[id]))).unsqueeze(0).numpy() for id in train_ids]
+    return [cast(torch.Tensor, transform(on_white(images[id]))).unsqueeze(0).numpy() for id in train_ids]
 
 
 def save_rows(rows: list[dict], csv_path: Path) -> pd.DataFrame:
@@ -186,10 +187,10 @@ def main() -> None:
     validation = pd.read_parquet(VALIDATION_SET_PATH)
     ids = validation["id"].drop_duplicates().tolist()
     images = load_images(ids)
-    # Preprocess once, outside the timing: the same for every variant. On white like in the app (flatten_on_white).
+    # Preprocess once, outside the timing: the same for every variant. On white like in the app (on_white).
     # All models get the same preprocessing (Marqo's own differs only in bicubic instead of bilinear resizing).
     transform = eval_transform()
-    inputs = torch.stack([cast(torch.Tensor, transform(flatten_on_white(images[id]))) for id in ids])
+    inputs = torch.stack([cast(torch.Tensor, transform(on_white(images[id]))) for id in ids])
     calibration = calibration_inputs(transform)
     print(f"{len(ids)} validation images, {len(calibration)} calibration images")
 

@@ -187,6 +187,8 @@ def test_try_on_queue_finishes_with_stub_renderer(session, storage, monkeypatch)
     monkeypatch.setattr(try_on, "render", stub_render)
     assert try_on.process_next_try_on(session, storage, Event())
     assert session.get(TryOnJob, job.id).status == GarmentStatus.DONE
+    # The photos of the person are gone, only the result stays.
+    assert [path.name for path in sorted(calls[0].iterdir())] == ["layers.json", "result.png"]
     assert not try_on.process_next_try_on(session, storage, Event())
     assert len(calls) == 1
 
@@ -266,6 +268,16 @@ def test_failed_image_is_tried_again_after_a_restart(session, storage):
     assert next_pending(session) == garment
     process_garment(session, storage, garment, FakeBackgroundRemover(), FakeRecognizer(), FakeEmbedder())
     assert garment.cutout_path and not garment.image_failed
+
+
+def test_garment_without_attributes_is_tried_again_after_a_restart(session, storage):
+    garment = create_garment(session, storage, photo_bytes())
+    process_garment(session, storage, garment, FailingBackgroundRemover(), FakeRecognizer(), FakeEmbedder())
+    assert garment.status == GarmentStatus.FAILED
+    assert next_pending(session) is None
+    reset_stuck_garments(session)
+    process_garment(session, storage, next_pending(session), FakeBackgroundRemover(), FakeRecognizer(), FakeEmbedder())
+    assert garment.status == GarmentStatus.DONE and not garment.image_failed
 
 
 def test_worker_survives_a_database_error(session, storage, monkeypatch):

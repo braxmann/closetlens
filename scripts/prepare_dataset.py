@@ -31,7 +31,10 @@ def download(prefix: str, repo: str) -> list[Path]:
             url = f"https://huggingface.co/api/datasets/{repo}/parquet/default/train/{part}.parquet"
             print(f"Downloading {url}")
             # curl instead of Python's urllib: it brings its own certificates, also on Windows.
-            subprocess.run(["curl", "-sfL", url, "-o", str(path)], check=True)
+            # Under another name until it is complete, otherwise an interrupted download would count as done.
+            partial = path.with_suffix(".part")
+            subprocess.run(["curl", "-sfL", url, "-o", str(partial)], check=True)
+            partial.replace(path)
         paths.append(path)
     return paths
 

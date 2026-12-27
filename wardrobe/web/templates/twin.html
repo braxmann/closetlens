@@ -72,4 +72,15 @@
   <p>Die Anprobe rechnet auf dem PC mit Grafikkarte und ist hier noch nicht eingerichtet.</p>
   {% endif %}
 </section>
+
+{% if try_ons %}
+<section class="similar">
+  <h2 class="section-title">Letzte Anproben</h2>
+  <ul class="try-ons">
+    {% for job in try_ons %}
+    <li><a href="/try-on/{{ job.id }}">{% if job.status.value == "done" %}<img src="/try-on/{{ job.id }}/result" alt="Anprobe vom {{ job.created_at.strftime('%d.%m.%Y') }}" loading="lazy">{% else %}{{ job.status.value | label }}{% endif %}</a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 {% endblock %}

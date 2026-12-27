@@ -3,8 +3,10 @@ import argparse
 import json
 from pathlib import Path
 
-from PIL import Image
 from fashn_vton import TryOnPipeline
+from PIL import Image
+
+from wardrobe.images import on_white
 
 
 def main():
@@ -18,9 +20,7 @@ def main():
         person = image.convert("RGB")
     for layer in json.loads((args.folder / "layers.json").read_text()):
         with Image.open(layer["path"]) as image:
-            rgba = image.convert("RGBA")
-            garment = Image.new("RGB", rgba.size, "white")
-            garment.paste(rgba, mask=rgba.getchannel("A"))
+            garment = on_white(image)
         person = pipeline(person_image=person, garment_image=garment, category=layer["category"],
                           garment_photo_type=layer["photo_type"], num_timesteps=20).images[0]
     person.save(args.folder / "result.tmp", format="PNG")

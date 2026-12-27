@@ -4,6 +4,7 @@ from typing import Protocol
 from ollama import chat
 from PIL import Image
 
+from wardrobe.images import on_white
 from wardrobe.models.attributes import GarmentAttributes
 
 # The allowed values come from the schema passed as `format`, so the prompt only states the rules.
@@ -28,19 +29,16 @@ class AttributeRecognizer(Protocol):
 
 
 class OllamaAttributeRecognizer:
-    def __init__(self, model: str, background: str = "white"):
+    def __init__(self, model: str):
         self.model = model
-        self.background = background
 
     def _to_jpeg_bytes(self, image: Image.Image) -> bytes:
         # JPEG has no alpha channel, so transparent areas must be filled with a known color first.
-        rgba = image.convert("RGBA")
-        flattened = Image.new("RGBA", rgba.size, self.background)
-        flattened.alpha_composite(rgba)
+        flattened = on_white(image)
         flattened.thumbnail(MAX_IMAGE_SIZE)
 
         buffer = BytesIO()
-        flattened.convert("RGB").save(buffer, format="JPEG", quality=90)
+        flattened.save(buffer, format="JPEG", quality=90)
         return buffer.getvalue()
 
     def recognize_attributes(self, image: Image.Image) -> GarmentAttributes:

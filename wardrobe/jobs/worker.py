@@ -33,12 +33,12 @@ def next_pending(session: Session) -> Garment | None:
 
 
 def reset_stuck_garments(session: Session) -> None:
-    """Queue interrupted jobs again, and give edited garments one new try for their image."""
+    """Queue interrupted jobs again, and give every garment that failed one new try."""
     session.execute(update(Garment).where(Garment.status == GarmentStatus.DONE, Garment.cutout_path.is_(None)).values(
         image_failed=False,
     ))
-    session.execute(update(Garment).where(Garment.status == GarmentStatus.PROCESSING).values(
-        status=GarmentStatus.PENDING,
+    session.execute(update(Garment).where(Garment.status.in_([GarmentStatus.PROCESSING, GarmentStatus.FAILED])).values(
+        status=GarmentStatus.PENDING, image_failed=False,
     ))
     session.execute(update(TryOnJob).where(TryOnJob.status == GarmentStatus.PROCESSING).values(
         status=GarmentStatus.PENDING,

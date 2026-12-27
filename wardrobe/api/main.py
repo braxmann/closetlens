@@ -3,12 +3,17 @@ import mimetypes
 from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Event, Thread
+from urllib.parse import urlsplit
 
-from fastapi import Depends, FastAPI, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, HTTPException, Request, UploadFile
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session, select
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from wardrobe.api.dependencies import get_engine, get_session, get_storage, models_enabled, storage
+from wardrobe.images import UnreadableImage
 from wardrobe.models.attribute_recognizer import AttributeRecognizer
 from wardrobe.models.attributes import GarmentAttributes
 from wardrobe.models.embedder import Embedder, OpenClipEmbedder
@@ -18,6 +23,7 @@ from wardrobe.storage.database import Garment
 from wardrobe.storage.files import FileStorage
 from wardrobe.web.pages import STATIC_DIR
 from wardrobe.web.pages import router as pages_router
+from wardrobe.web.pages import templates
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +91,29 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.mount("/cutouts", StaticFiles(directory=storage.base_dir / "cutouts", check_dir=False), name="cutouts")
 app.mount("/thumbnails", StaticFiles(directory=storage.base_dir / "thumbnails", check_dir=False), name="thumbnails")
 app.include_router(pages_router)
+
+
+@app.middleware("http")
+async def only_own_forms(request: Request, call_next):
+    """There is no login, so another website must not send forms to this server through the user's browser."""
+    origin = request.headers.get("origin")  # browsers always add it to a form from somewhere else
+    if request.method == "POST" and origin and urlsplit(origin).netloc != request.headers.get("host"):
+        return JSONResponse({"detail": "Requests from other websites are not allowed"}, status_code=403)
+    return await call_next(request)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def show_error(request: Request, error: StarletteHTTPException):
+    """A readable page for people, JSON for everybody else."""
+    if "text/html" not in request.headers.get("accept", ""):
+        return await http_exception_handler(request, error)
+    message = error.detail if isinstance(error.detail, str) else "Diese Angaben kann ich nicht speichern."
+    return templates.TemplateResponse(request, "error.html", {"message": message}, status_code=error.status_code)
+
+
+@app.exception_handler(UnreadableImage)
+async def show_unreadable_image(request: Request, error: UnreadableImage):
+    return await show_error(request, HTTPException(422, "Dieses Bild kann ich nicht lesen. Nimm ein JPEG oder PNG."))
 
 
 @app.get("/garments")

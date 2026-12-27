@@ -10,7 +10,6 @@ from typing import Annotated, get_args
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from PIL import Image
 from pydantic import BeforeValidator, ValidationError
 from sqlalchemy.dialects.sqlite import insert
 from sqlmodel import Session, func, select
@@ -55,6 +54,7 @@ ENDINGS = ("", "e", "es", "er", "en", "em", "s", "r", "n", "m")
 # A search always ranks every garment, even ones that fit badly, so only the best ones are shown.
 SEARCH_RESULTS = 12
 SIMILAR_RESULTS = 6
+RECENT_TRY_ONS = 8
 
 templates = Jinja2Templates(directory=WEB_DIR / "templates")
 # Templates may only use the file name of a stored path: "data/cutouts/ab12.png" -> "ab12.png".
@@ -92,6 +92,7 @@ def gallery(
     q: str | None = None,
     embedder: Embedder | None = Depends(get_embedder),
 ):
+    q = (q or "").strip()
     # Newest first, so a fresh upload appears at the top. Empty filter values ("") mean "all".
     query = select(Garment).order_by(Garment.created_at.desc())
     if category:
@@ -245,25 +246,36 @@ def start_try_on(
     shop = try_on.ShopPhoto(shop_photo.file, region, photo_type) if shop_photo else None
     try:
         job = try_on.queue_try_on(session, storage, garments, person, shop)
-    except (ValueError, OSError, Image.DecompressionBombError) as exc:
-        raise HTTPException(422, "Personenfoto oder Kleidungsbild fehlt oder ist unlesbar.") from exc
+    except try_on.NothingToWear as exc:
+        raise HTTPException(422, "Diese Teile lassen sich nicht anprobieren, oder ihr freigestelltes Bild fehlt noch.") from exc
     return RedirectResponse(f"/try-on/{job.id}", status_code=303)
 
 
-@router.get("/try-on/{job_id}")
-def try_on_status(request: Request, job_id: str, session: Session = Depends(get_session)):
+def find_job(job_id: str, session: Session = Depends(get_session)) -> TryOnJob:
     job = session.get(TryOnJob, job_id)
     if job is None:
-        raise HTTPException(404)
+        raise HTTPException(404, "Diese Anprobe gibt es nicht mehr.")
+    return job
+
+
+@router.get("/try-on/{job_id}")
+def try_on_status(request: Request, job: TryOnJob = Depends(find_job)):
     return templates.TemplateResponse(request, "try_on.html", {"job": job})
 
 
 @router.get("/try-on/{job_id}/result")
-def try_on_image(job_id: str, session: Session = Depends(get_session), storage: FileStorage = Depends(get_storage)):
-    job = session.get(TryOnJob, job_id)
-    if job is None or job.status != GarmentStatus.DONE:
-        raise HTTPException(404)
-    return FileResponse(storage.base_dir / "try_on" / job.id / "result.png", media_type="image/png")
+def try_on_image(job: TryOnJob = Depends(find_job), storage: FileStorage = Depends(get_storage)):
+    return private_photo(storage.base_dir / "try_on" / job.id / "result.png", "image/png")
+
+
+@router.post("/try-on/{job_id}/delete")
+def delete_try_on(
+    job: TryOnJob = Depends(find_job), session: Session = Depends(get_session), storage: FileStorage = Depends(get_storage),
+):
+    if job.status == GarmentStatus.PROCESSING:
+        raise HTTPException(409, "Diese Anprobe wird gerade berechnet. Warte, bis sie fertig ist.")
+    try_on.delete_try_on(session, storage, job)
+    return RedirectResponse("/twin", status_code=303)
 
 
 @router.get("/twin")
@@ -272,6 +284,7 @@ def twin(request: Request, session: Session = Depends(get_session), storage: Fil
     return templates.TemplateResponse(request, "twin.html", {
         "model": storage.twin_model.is_file(), "photo": storage.person_photo.is_file(), "try_on_ready": try_on_ready(),
         "default_photo": default_photo(storage),
+        "try_ons": session.exec(select(TryOnJob).order_by(TryOnJob.created_at.desc()).limit(RECENT_TRY_ONS)).all(),
         "wearable": [g for g in garments if g.cutout_path and try_on.CATEGORIES.get(g.category) in ("tops", "bottoms")],
     })
 
@@ -283,17 +296,12 @@ def twin_model(storage: FileStorage = Depends(get_storage)):
 
 @router.get("/twin/photo")
 def twin_photo(storage: FileStorage = Depends(get_storage)):
-    response = existing_file(storage.person_photo, "image/jpeg")
-    response.headers["Cache-Control"] = "no-store"  # a deleted photo must not survive in the browser
-    return response
+    return private_photo(storage.person_photo, "image/jpeg")
 
 
 @router.post("/twin/photo")
 def save_twin_photo(photo: UploadFile, storage: FileStorage = Depends(get_storage)):
-    try:
-        try_on.save_upright(photo.file, storage.person_photo)
-    except (OSError, Image.DecompressionBombError) as exc:
-        raise HTTPException(422, "Das Foto ist unlesbar.") from exc
+    try_on.save_photo(photo.file, storage.person_photo)
     return RedirectResponse("/twin", status_code=303)
 
 
@@ -330,3 +338,9 @@ def existing_file(path: Path, media_type: str) -> FileResponse:
     if not path.is_file():
         raise HTTPException(404)
     return FileResponse(path, media_type=media_type)
+
+
+def private_photo(path: Path, media_type: str) -> FileResponse:
+    response = existing_file(path, media_type)
+    response.headers["Cache-Control"] = "no-store"  # a deleted photo must not survive in the browser
+    return response

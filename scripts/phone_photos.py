@@ -17,11 +17,12 @@ from pathlib import Path
 from typing import Callable, get_args
 
 import pandas as pd
-from PIL import Image, ImageOps
+from PIL import Image
 
 from scripts.evaluate import block
 from scripts.run_recognizer import make_recognizer
 from wardrobe.evaluation.metrics import NULL, confusion, join, load_predictions, per_class, summary
+from wardrobe.images import on_white, open_upright
 from wardrobe.models.attribute_recognizer import AttributeRecognizer
 from wardrobe.models.attributes import Category, Color, Formality
 
@@ -94,9 +95,7 @@ def run(photos: list[Path], output: Path, recognizer: AttributeRecognizer, prepa
 
 
 def load_photo(path: Path) -> Image.Image:
-    # Phones store portrait photos sideways plus a rotation note, which PIL ignores by default.
-    with Image.open(path) as image:
-        return ImageOps.exif_transpose(image).convert("RGB")
+    return on_white(open_upright(path))
 
 
 def make_cutter(phone_dir: Path) -> Callable[[Path], Image.Image]:
