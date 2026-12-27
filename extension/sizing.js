@@ -1,8 +1,10 @@
 // Does an item fit? Pure functions without browser APIs, so Node can test them.
 //
-// The user never enters body measurements. The reference is clothing that already fits ("pieces").
-// Three sources, best first: flat measurements in cm, a piece of the same brand, any other piece.
+// The main reference is clothing that already fits ("pieces"), because it also says how loose somebody likes it.
+// Sources, best first: flat measurements in cm, a piece of the same brand, any other piece with the same kind of size,
+// and last the scale in scale.js, which converts between kinds of sizes and also knows body measurements.
 // Everything is compared in "steps": 1 step is about one size. Code is English, the reasons are shown in German.
+import { bodyRange, girthOf, sizesApart, systemsOf } from "./scale.js";
 
 export const GROUPS = {
   tops: "Oberteil", jackets: "Jacke", bottoms: "Hose / Rock", dresses: "Kleid", shoes: "Schuhe",
@@ -19,7 +21,9 @@ export const GROUP_MEASURES = {
 
 // How much of each unit makes one step. Rules of thumb, not measured: letter sizes are about 8 cm apart in
 // circumference, so 4 cm lying flat. At the waist less is noticeable.
-const STEP = { width: 4, waist: 2, inches: 1, number: 2, shoe: 0.5, letter: 1 };
+const STEP = { width: 4, waist: 2 };
+// How many numbers make one step. Everything that is not listed, such as EU, FR and collar sizes, counts in twos.
+const SIZE_STEP = { inches: 1, shoe: 0.5, letter: 1 };
 
 // (?<!\p{L}) and (?!\p{L}) are word borders that know umlauts, unlike \b.
 const word = (pattern, flags = "iu") => new RegExp(`(?<!\\p{L})(?:${pattern})(?!\\p{L})`, flags);
@@ -65,7 +69,24 @@ function letterIndex(letters) {
   return base === "S" ? -1 - extra : 1 + extra;
 }
 
-/** "M / 38 / 10" -> {letter: 0, number: 38}, "W32 L34" -> {inches: 32, legs: 34}. Missing parts are null. */
+// "FR 40", "UK 12-14" and the other way around "40 FR". The second number must be close: "UK 12 / 38" is no range.
+const COUNTRY = "DE|EUR?|FR|ES|IT|UK|GB|USA?";
+const COUNTRY_SIZES = [
+  new RegExp(`(?<!\\p{L})(?<country>${COUNTRY})\\s?:?\\s?(?<from>\\d{1,2})(?!\\d)(?:\\s?[-–/]\\s?(?<to>\\d{1,2})(?!\\d))?`, "iu"),
+  new RegExp(`(?<!\\d)(?<from>\\d{1,2})(?:\\s?[-–/]\\s?(?<to>\\d{1,2}))?\\s?\\(?(?<country>${COUNTRY})(?!\\p{L})(?!\\s?:?\\s?\\d)`, "iu"),
+];
+
+function countrySize(text) {
+  const { country, from, to } = COUNTRY_SIZES.map((pattern) => text.match(pattern)?.groups).find(Boolean) ?? {};
+  if (!country || Number(from) > 70) return null; // larger ones are children's sizes
+  const isRange = Number(to) > Number(from) && Number(to) - Number(from) <= 6;
+  return { country: country.toUpperCase(), numbers: [Number(from), Number(isRange ? to : from)] };
+}
+
+/**
+ * "M / 38 / 10" -> {letter: 0, numbers: [38, 38]}, "FR 40" -> {numbers: [40, 40], country: "FR"},
+ * "W32 L34" -> {inches: 32, legs: 34}. Missing parts are null, an unnamed country is "".
+ */
 export function parseSize(text, group) {
   if (group === "shoes") {
     const european = text.match(/(?<!\p{L})EUR?\s?:?\s?(\d{2}(?:[.,]\d)?)/iu)?.[1];
@@ -78,13 +99,17 @@ export function parseSize(text, group) {
   // Without the L of "L34" removed, the text would also look like the letter size L.
   const rest = inches ? text.replace(inches[0], " ").replace(legs?.[0] ?? "", " ") : text;
   const letters = rest.match(/(?<![\p{L}\d])(?:\d?X{1,4}[SL]|[SML])(?!\p{L})/giu) ?? [];
-  // Below 30 are British or American numbers, which come on top of the European one.
-  const numbers = (rest.match(/(?<!\d)\d{2}(?!\d)/g) ?? []).map(Number).filter((n) => n >= 30 && n <= 70);
+  const all = (rest.match(/(?<![\d.,])\d{2}(?![\d.,])/g) ?? []).map(Number).filter((n) => n >= 24 && n <= 70);
+  // Next to a European number, one below 30 is the British or American version of it.
+  const european = all.filter((n) => n >= 30);
+  const bare = european.length ? european : all;
+  const named = countrySize(rest);
   return {
     inches: inches ? Number(inches[1]) : null,
     legs: inches && legs ? Number(legs[1]) : null,
-    number: average(numbers), // "36/38" lies in between
     letter: average(letters.map(letterIndex)),
+    numbers: named?.numbers ?? (bare.length ? [Math.min(...bare), Math.max(...bare)] : null),
+    country: named?.country ?? "",
   };
 }
 
@@ -160,13 +185,12 @@ function closest(steps) {
   return steps.reduce((best, step) => (Math.abs(step) < Math.abs(best) ? step : best));
 }
 
-/** Steps between two size labels, or null if they share no kind of size ("M" and "W32"). */
-function labelSteps(item, piece, group) {
-  const [a, b] = [parseSize(item.size, group), parseSize(piece.size, group)];
-  for (const kind of ["inches", "shoe", "number", "letter"]) {
-    if (a[kind] != null && b[kind] != null) return (a[kind] - b[kind]) / STEP[kind];
-  }
-  return null;
+/** Steps between two size labels, or null if they share no kind of size ("M" and "W32", or "38" and "FR 40"). */
+function labelSteps(item, piece) {
+  const [a, b] = [item, piece].map(({ size }) => systemsOf(parseSize(size, item.group), item.group, piece.department));
+  // Letters last: they are the coarsest.
+  const shared = Object.keys(a).filter((system) => b[system]).sort((x, y) => (x === "letter") - (y === "letter"))[0];
+  return shared ? (average(a[shared]) - average(b[shared])) / (SIZE_STEP[shared] ?? 2) : null;
 }
 
 function toVerdict(steps) {
@@ -193,12 +217,52 @@ function lengthRemark(item, pieces) {
   return [`Etwa ${cm(Math.abs(difference))} ${difference < 0 ? "kürzer" : "länger"} als deine Teile.`];
 }
 
+const GIRTH_NAMES = { chest: "Brust", waist: "Taille" };
+const span = ([from, to]) => `${Math.round(from)} bis ${Math.round(to)} cm`;
+
+/**
+ * Convert the label of the item into cm and compare it with the labels of the pieces and with the body itself.
+ * Returns {steps, basis, reasons, department} or null. The most precise reference decides.
+ */
+function convert(item, pieces, body) {
+  const girth = girthOf(item.group);
+  const size = parseSize(item.size, item.group);
+  const candidates = [];
+  const add = (range, department, basis, reason) => {
+    const wanted = range && bodyRange(size, item.group, department);
+    if (!wanted) return;
+    candidates.push({
+      steps: sizesApart(wanted, range), width: range[1] - range[0], basis, department,
+      reasons: [`„${item.size}“ ist für etwa ${span(wanted)} ${GIRTH_NAMES[girth]} gedacht. ${reason}`],
+    });
+  };
+  for (const piece of pieces) {
+    const range = bodyRange(parseSize(piece.size, item.group), item.group, piece.department);
+    if (range) add(range, piece.department, "converted", `${name(piece)}, das dir passt, für ${span(range)}.`);
+  }
+  const own = body?.[girth];
+  if (own) {
+    // Even a tape is off by a cm or two, and nobody buys clothes to the millimetre.
+    const slack = Math.max(own.error, 2);
+    const department = item.department || body.department;
+    add([own.value - slack, own.value + slack], department, "body", `Du hast ${own.measured ? "" : "geschätzt "}${cm(own.value)}.`);
+  }
+  if (!candidates.length) return null;
+  const finest = Math.min(...candidates.map(({ width }) => width));
+  // Several pieces of the same precision make a range, like everywhere else.
+  const best = candidates.filter(({ width }) => width <= finest + 0.1);
+  const steps = closest(best.map((candidate) => candidate.steps));
+  return { ...best.reduce((a, b) => (Math.abs(b.steps - steps) < Math.abs(a.steps - steps) ? b : a)), steps };
+}
+
 /**
  * Compare an item {brand, size, group, department, measures} with pieces that fit, which have the same fields.
- * Returns {verdict, basis, reasons, assumed}; basis says what the verdict rests on: measures, brand, label or none.
- * assumed is the department of the pieces if the one of the item is unknown. The verdict only holds if it is the same.
+ * body is optional: {department, chest: {value, error, measured}, waist: {...}} in cm.
+ * Returns {verdict, basis, reasons, assumed}; basis says what the verdict rests on: measures, brand, label, converted,
+ * body or none. assumed is the department of the pieces if the one of the item is unknown. The verdict only holds if
+ * it is the same.
  */
-export function assess(item, pieces) {
+export function assess(item, pieces, body = null) {
   const unknown = (reason) => ({ verdict: "unknown", basis: "none", reasons: [reason], assumed: "" });
   if (!item.group) return unknown("Wähle oben aus, was für ein Teil es ist.");
   const label = GROUPS[item.group];
@@ -222,6 +286,19 @@ export function assess(item, pieces) {
     };
   }
 
+  const onlyFor = (department) => {
+    const assumed = !item.department && item.group !== "shoes" ? department : "";
+    return { assumed, remark: assumed ? [`Gilt nur, wenn es ein ${DEPARTMENTS[assumed]}teil ist. Das steht nicht dabei.`] : [] };
+  };
+  const converted = item.size ? convert(item, sameDepartment, body) : null;
+  const viaScale = converted && (() => {
+    const { assumed, remark } = onlyFor(converted.department);
+    return {
+      verdict: toVerdict(converted.steps), basis: converted.basis, assumed,
+      reasons: [...converted.reasons, ...remark, ...lengthRemark(item, sameDepartment)],
+    };
+  })();
+  if (!sameDepartment.length && viaScale) return viaScale;
   if (!inGroup.length) return unknown(`In deinem Profil fehlt noch ein Teil dieser Art (${label}).`);
   if (!sameDepartment.length) {
     return unknown(`Dein Profil hat nur Teile aus einer anderen Abteilung. ${DEPARTMENTS[item.department]}größen fallen anders aus.`);
@@ -232,10 +309,11 @@ export function assess(item, pieces) {
     return unknown(`Auf der Seite steht keine Größe. Dir passt: ${known}.`);
   }
   const compare = (candidates) => candidates
-    .map((piece) => ({ piece, steps: labelSteps(item, piece, item.group) }))
+    .map((piece) => ({ piece, steps: labelSteps(item, piece) }))
     .filter(({ steps }) => steps !== null);
   const sameBrandSteps = compare(brandPieces);
   const compared = sameBrandSteps.length ? sameBrandSteps : compare(sameDepartment);
+  if (!compared.length && viaScale) return viaScale;
   if (!compared.length) {
     const ask = MEASURES[main] ? ` Frag nach der ${MEASURES[main]}${item.group === "bottoms" ? " oder nach W und L" : ""}.` : "";
     return unknown(`„${item.size}“ lässt sich nicht mit deinen Größen vergleichen (${sameDepartment.map(name).join(", ")}).${ask}`);
@@ -245,8 +323,8 @@ export function assess(item, pieces) {
     reasons.push(`${MEASURES[main]} laut Beschreibung: ${cm(item.measures[main])}. Miss ein eigenes Teil, dann vergleiche ich genauer.`);
   }
   const departments = new Set(compared.map(({ piece }) => piece.department));
-  const assumed = !item.department && item.group !== "shoes" && departments.size === 1 ? [...departments][0] : "";
-  if (assumed) reasons.push(`Gilt nur, wenn es ein ${DEPARTMENTS[assumed]}teil ist. Das steht nicht dabei.`);
+  const { assumed, remark } = onlyFor(departments.size === 1 ? [...departments][0] : "");
+  reasons.push(...remark);
   return {
     assumed,
     verdict: toVerdict(closest(compared.map(({ steps }) => steps))), basis: sameBrandSteps.length ? "brand" : "label",

@@ -3,7 +3,7 @@ import { describeProbability, fakeProbability, parseLabel, parsePrice } from "./
 import { readItem } from "./finder/pages.js";
 import { syncOverlay } from "./overlay-setup.js";
 import { readPage } from "./page.js";
-import { loadPieces } from "./profile.js";
+import { loadBody, loadPieces } from "./profile.js";
 import { assess, completeSize, detectDepartment, detectGroup, parseMeasures } from "./sizing.js";
 
 const page = (path) => chrome.tabs.create({ url: chrome.runtime.getURL(path) });
@@ -26,12 +26,12 @@ function describeItem(info) {
 
 /** What the box on an item page shows. */
 async function judgeItem(tabId) {
-  const [info, details, pieces] = [await run(tabId, readPage), await run(tabId, readItem), await loadPieces()];
+  const [info, details, pieces, body] = [await run(tabId, readPage), await run(tabId, readItem), await loadPieces(), await loadBody()];
   if (!info.size && !details.ready) return null; // still loading, or no item
   const item = describeItem(info);
   const fake = fakeProbability({ title: info.title, price: parsePrice(info.price), condition: "", details }, null);
   return {
-    hasProfile: pieces.length > 0, fit: assess(item, pieces),
+    hasProfile: pieces.length > 0 || Boolean(body), fit: assess(item, pieces, body),
     title: info.title,
     fake: { text: describeProbability(fake.probability), reasons: fake.reasons },
     wanted: { title: info.title, image: info.image, brand: info.brand, group: item.group, department: item.department },
@@ -40,7 +40,7 @@ async function judgeItem(tabId) {
 
 /** Short verdicts for the offers of a search page, by id. Offers without a clear answer are left out. */
 async function judgeListings(listings, context) {
-  const pieces = await loadPieces();
+  const [pieces, body] = [await loadPieces(), await loadBody()];
   const verdicts = {};
   for (const { id, label } of listings) {
     const offer = parseLabel(label);
@@ -49,7 +49,7 @@ async function judgeListings(listings, context) {
       department: detectDepartment([], offer.title) || detectDepartment([context], ""),
     };
     const size = completeSize({ ...base, size: offer.size }, offer.title, "");
-    const { verdict, assumed } = assess({ ...base, size, measures: {} }, pieces);
+    const { verdict, assumed } = assess({ ...base, size, measures: {} }, pieces, body);
     if (verdict !== "unknown") verdicts[id] = { verdict, assumed };
   }
   return verdicts;

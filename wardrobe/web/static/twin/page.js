@@ -59,6 +59,17 @@ function isUnusual({ range }, { height, weight }) {
   return outside(height, range.height) || outside(bmi, range.bmi);
 }
 
+/** Chest and waist as a file for the Chrome extension, which cannot read this page. It checks the file in cleanBody(). */
+function saveForExtension(measures, { sex, known }) {
+  const girth = (name) => ({ value: known[name] ?? measures[name].value, error: measures[name].error, measured: name in known });
+  const body = { department: sex === "female" ? "women" : "men", chest: girth("chest"), waist: girth("waist") };
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(body, null, 2)], { type: "application/json" }));
+  link.download = "closetlens-masse.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+}
+
 async function start() {
   const response = await fetch(form.dataset.model);
   if (!response.ok) throw new Error(`Status ${response.status}`);
@@ -87,6 +98,10 @@ async function start() {
     memory.save(answers);
   }
 
+  $("#twin-export").addEventListener("click", () => {
+    const answers = readAnswers();
+    saveForExtension(estimate(model, answers), answers);
+  });
   fillForm(memory.load());
   form.addEventListener("input", update);
   update();

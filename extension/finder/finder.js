@@ -2,7 +2,7 @@
 import { assess, completeSize, DEPARTMENTS, detectDepartment, detectGroup, GROUPS, parseMeasures } from "../sizing.js";
 import { readPage } from "../page.js";
 import { VINTED } from "../overlay-setup.js";
-import { fillSelect, loadPieces, loadQuick } from "../profile.js";
+import { fillSelect, loadBody, loadPieces, loadQuick } from "../profile.js";
 import { offerCard } from "./cards.js";
 import { readItem, readListings } from "./pages.js";
 import { brandInTitle, matchScore, nextSearch, parseLabel, rank, typicalPrice } from "./ranking.js";
@@ -35,6 +35,7 @@ const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 let vision = null; // the module, once the model is loaded
 let photoVector = null;
 let pieces = [];
+let body = null;
 let ownDepartment = ""; // from the user's profile, used until something else is known
 let pool = new Map(); // id -> item, from all rounds
 let used = [];
@@ -332,7 +333,7 @@ function sizeOf(item) {
   const base = { brand: item.brand, group: form.group.value, department };
   const description = item.details?.description ?? "";
   const size = completeSize({ ...base, size: item.size }, item.title, description);
-  return { size, ...assess({ ...base, size, measures: parseMeasures(description) }, pieces) };
+  return { size, ...assess({ ...base, size, measures: parseMeasures(description) }, pieces, body) };
 }
 
 const sorting = () => document.querySelector("[name=sort]:checked").value;
@@ -361,7 +362,7 @@ function tipFor(item, index) {
 }
 
 const showOffer = (item, index) => offerCard(item, {
-  tip: tipFor(item, index), fit: sizeOf(item), hasProfile: pieces.length > 0, open: opened.has(item.id), busy,
+  tip: tipFor(item, index), fit: sizeOf(item), hasProfile: pieces.length > 0 || Boolean(body), open: opened.has(item.id), busy,
   loadPreview: () => previewOf(item.id),
   onToggle: (open) => (open ? opened.add(item.id) : opened.delete(item.id)),
   onCheck: () => exclusive(async () => {
@@ -425,15 +426,15 @@ $("#decline").addEventListener("click", () => $("#notice").close());
 $("#stop").addEventListener("click", () => { stopped = true; say("Wird angehalten …"); });
 $("#controls").addEventListener("change", render);
 chrome.storage.onChanged.addListener(async (changes) => {
-  if (!changes.pieces) return;
-  pieces = await loadPieces();
+  if (!changes.pieces && !changes.body) return;
+  [pieces, body] = [await loadPieces(), await loadBody()];
   render();
 });
 
 fillSelect(form.group, GROUPS, "Unbekannt");
 fillSelect(form.department, DEPARTMENTS, "Alle");
-pieces = await loadPieces();
-form.department.value = ownDepartment = (await loadQuick()).department;
+[pieces, body] = [await loadPieces(), await loadBody()];
+form.department.value = ownDepartment = (await loadQuick()).department || body?.department || "";
 render();
 const { wanted: handedOver } = await chrome.storage.session.get("wanted");
 if (handedOver) {

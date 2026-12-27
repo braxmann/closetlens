@@ -1,12 +1,12 @@
 # Plan: Größenprüfung, Vinted-Suche und Twin weiterentwickeln
 
-Stand 27. Dezember 2026. Vorschlag, noch nichts davon ist gebaut. Betrifft M9b (Größenprüfung), M9c (Vinted-Suche) und
+Stand 27. Dezember 2026. **Umgesetzt:** Schritt 2 (Version 0.4) und der Knopf für die Testfälle aus Schritt 1. Alles andere ist ein Vorschlag. Betrifft M9b (Größenprüfung), M9c (Vinted-Suche) und
 M9d (Twin) aus dem [Lernpfad](../LERNPFAD.md). Zahlen in eckigen Klammern verweisen auf die [Studien](#quellen) am Ende.
 
 ## Das Wichtigste
 
 1. **Zuerst die Größe.** Eine gemeinsame Skala in Zentimetern verbindet Größenprüfung und Twin. Heute vergleicht die Erweiterung nur
-   gleiche Schreibweisen: Wer „M“ gespeichert hat, bekommt bei „EU 38“ keine Antwort.
+   gleiche Schreibweisen: Wer „M“ gespeichert hat, bekommt bei „EU 38“ keine Antwort. *(Seit Version 0.4 behoben.)*
 2. **Zwei Maße mit dem Maßband bringen mehr als jedes Foto-Modell.** Mit Brust und Taille trifft der Twin die Oberteilgröße in 86 statt 65 %
    der Fälle (Rechnung unten).
 3. **Bild und Passform bleiben getrennt.** Das Anprobebild zeigt, wie ein Teil aussieht. Ob es passt, sagen Zahlen. Modelle, die
@@ -42,9 +42,9 @@ Daraus werden Tests.
 **Fertig, wenn:** 30 Artikel aus mindestens vier Kategorien vorliegen und das neue Format darin geklärt ist.
 
 ### Schritt 2 – Eine Skala für alle Größen
-**Warum:** Mit den heutigen Regeln nachgeprüft:
+**Warum:** Mit den Regeln von Version 0.3 nachgeprüft:
 
-| Gespeichert | Artikel | Ergebnis heute |
+| Gespeichert | Artikel | Ergebnis in Version 0.3 |
 |---|---|---|
 | Damen-Oberteil M | M / 38 / 10, M / UK 12-14 | richtig gelesen |
 | Damen-Oberteil M | EU 38, FR 40, IT 42, UK 12, US 8 | keine Antwort |
@@ -53,8 +53,8 @@ Daraus werden Tests.
 | Damen-Hose 38 | W29, UK 12 | keine Antwort |
 
 **Was:** Jede Angabe wird in einen Bereich in cm übersetzt (Brust, Taille, Hüfte), je Abteilung und Land. Umrechnungstabellen widersprechen
-sich, deshalb ein Bereich und keine einzelne Zahl. Meine Vergleichsteile und die Maße vom Twin liegen auf derselben Skala. Die Teile zählen
-stärker, weil in ihnen schon steckt, wie weit ich etwas mag. Der Twin hilft, wenn kein passendes Teil gespeichert ist.
+sich, deshalb ein Bereich und keine einzelne Zahl. Meine Vergleichsteile und die Maße vom Twin liegen auf derselben Skala. Teile mit gleicher
+Schreibweise zählen zuerst, weil in ihnen schon steckt, wie weit ich etwas mag. Muss umgerechnet werden, entscheidet die genauere Angabe.
 App und Erweiterung tauschen das Profil als Datei aus, damit der PC nicht laufen muss.
 
 **Wie viel die Maße bringen:** Gerechnet an den 487 BodyM-Testpersonen, die der Twin nicht kennt. Größen nach EN 13402-3, Messfehler am
@@ -69,6 +69,8 @@ Maßband mit 1,5 cm (Standardabweichung) angenommen.
 
 Das gilt für die Konfektionsgröße nach Norm, nicht für das, was Marken daraus machen. Eine Studie hält Alter, Geschlecht, Größe und
 Gewicht bei dehnbarer Sportkleidung für ausreichend [1]. Bei festen Stoffen lohnt sich das Maßband.
+
+**Umgesetzt:** Die Tabellen sind Mittelwerte aus den Größentabellen von 14 Marken, je Tabelle 5 bis 11. Wie gut das trifft, steht im [Lernpfad](../LERNPFAD.md) bei M9b.
 
 **Fertig, wenn:** höchstens 3 der 30 Testfälle ohne Antwort bleiben und keiner eine falsche Umrechnung hat.
 
