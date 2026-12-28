@@ -15,6 +15,7 @@ from torch import nn
 from wardrobe.images import on_white
 from wardrobe.models.attributes import GarmentAttributes
 from wardrobe.models.embedder import Embedder
+from wardrobe.models.graphics_card import move_to_card
 from wardrobe.models.zero_shot import ZeroShotAttributeRecognizer
 from wardrobe.training.finetune import MultiHeadClassifier, add_lora, eval_transform
 
@@ -43,6 +44,13 @@ class FinetunedAttributeRecognizer:
         self.transform = eval_transform()
         self.zero_shot = ZeroShotAttributeRecognizer(embedder)
         self.embedder = embedder
+
+    def leave_card(self) -> None:
+        self.model.to("cpu")
+        self.device = "cpu"
+
+    def return_to_card(self) -> None:
+        self.device = move_to_card(self.model)
 
     def recognize_attributes(self, image: Image.Image) -> GarmentAttributes:
         # Cut-outs from the app are transparent around the garment; the training images had white backgrounds.

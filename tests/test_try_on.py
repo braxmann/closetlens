@@ -90,6 +90,7 @@ from types import SimpleNamespace
 class TryOnPipeline:
     def __init__(self, weights_dir, device=None):
         self.row = 0
+        self.device, self.inference_dtype = "cpu", "float32"
     def __call__(self, person_image, garment_image, category, garment_photo_type, num_timesteps):
         assert garment_image.mode == "RGB" and garment_photo_type == ("model" if self.row else "flat-lay")
         person_image.putpixel((0, self.row), garment_image.getpixel((0, 0)))
@@ -109,7 +110,9 @@ def test_renderer_script_wears_all_layers_on_one_person(tmp_path):
         {"path": str(tmp_path / "shop.png"), "category": "tops", "photo_type": "model"},
     ]))
     command = [sys.executable, "-m", "scripts.app.render_try_on", str(tmp_path), str(tmp_path)]
-    subprocess.run(command, check=True, cwd=Path(__file__).parent.parent, env={**os.environ, "PYTHONPATH": str(tmp_path)})
+    done = subprocess.run(command, check=True, cwd=Path(__file__).parent.parent, env={**os.environ, "PYTHONPATH": str(tmp_path)},
+                          capture_output=True, text=True)
+    assert "Try-on on cpu with float32" in done.stdout and "tops: 0 s" in done.stdout
     with Image.open(tmp_path / "result.png") as result:
         assert result.getpixel((0, 0)) == (255, 255, 255)  # transparent became white
         assert result.getpixel((0, 1)) == (255, 0, 0)

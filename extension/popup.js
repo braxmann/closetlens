@@ -1,6 +1,7 @@
 import { assess, completeSize, DEPARTMENTS, detectDepartment, detectGroup, GROUPS, parseMeasures } from "./sizing.js";
 import { readPage } from "./page.js";
-import { addPiece, fillSelect, loadPieces } from "./profile.js";
+import { addCase, loadCases, saveCases } from "./cases.js";
+import { addPiece, fillSelect, loadBody, loadPieces } from "./profile.js";
 
 const VERDICTS = {
   fits: "Passt wahrscheinlich", small: "Eher zu klein", large: "Eher zu groß",
@@ -10,6 +11,8 @@ const BASIS = {
   measures: "Verglichen mit echten Maßen, das ist am genauesten.",
   brand: "Verglichen mit deinen Teilen derselben Marke.",
   label: "Nur nach dem Etikett. Marken fallen verschieden aus, frag im Zweifel nach Maßen.",
+  converted: "Umgerechnet mit den Größentabellen mehrerer Marken. Das ist grob, frag im Zweifel nach Maßen.",
+  body: "Verglichen mit deinen Körpermaßen. Wie weit du es magst, weiß ich dabei nicht.",
   none: "",
 };
 
@@ -17,6 +20,7 @@ const $ = (selector) => document.querySelector(selector);
 const form = $("form");
 let measures = {};
 let pieces = [];
+let body = null;
 
 const readForm = () => ({
   brand: form.brand.value.trim(), size: form.size.value.trim(),
@@ -25,7 +29,7 @@ const readForm = () => ({
 
 function showResult() {
   const item = readForm();
-  const { verdict, basis, reasons } = assess(item, pieces);
+  const { verdict, basis, reasons } = assess(item, pieces, body);
   $("#verdict").textContent = VERDICTS[verdict];
   $("#verdict").dataset.verdict = verdict;
   $("#reasons").replaceChildren(...reasons.map((reason) => {
@@ -37,15 +41,24 @@ function showResult() {
   $("#remember").disabled = !(item.group && item.size && ["men", "women"].includes(item.department));
 }
 
+async function showCases() {
+  const { length } = await loadCases();
+  $("#save-cases").hidden = !length;
+  $("#save-cases").textContent = length === 1 ? "1 Testfall als Datei speichern" : `${length} Testfälle als Datei speichern`;
+}
+
 async function start() {
   fillSelect(form.group, GROUPS, "Bitte wählen");
   fillSelect(form.department, DEPARTMENTS, "Unbekannt");
   $("#profile").addEventListener("click", () => chrome.runtime.openOptionsPage());
   const openFinder = () => chrome.tabs.create({ url: chrome.runtime.getURL("finder/finder.html") });
   $("#finder").addEventListener("click", openFinder);
-  pieces = await loadPieces();
-  if (!pieces.length) $("#setup").hidden = false;
+  [pieces, body] = [await loadPieces(), await loadBody()];
+  if (!pieces.length && !body) $("#setup").hidden = false;
   $("#setup").addEventListener("click", () => chrome.runtime.openOptionsPage());
+
+  $("#save-cases").addEventListener("click", saveCases);
+  await showCases();
 
   let page;
   try {
@@ -73,6 +86,11 @@ async function start() {
     showResult();
     $("#remember").disabled = true;
     $("#remember").textContent = "Gemerkt";
+  });
+  $("#case").addEventListener("click", async () => {
+    await addCase(page, readForm(), assess(readForm(), pieces, body));
+    $("#case").disabled = true;
+    await showCases();
   });
   $("#find").addEventListener("click", async () => {
     // storage.session is kept in memory only and forgotten when Chrome closes.

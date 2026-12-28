@@ -356,8 +356,21 @@ Quellen: Maße in cm aus der Beschreibung, gleiche Marke, Etikett.
   dieselben Funktionen nutzt wie Popup und Suche.
 - **Unklares wird nicht gezeigt:** Ohne eindeutige Antwort bekommt ein Suchergebnis kein Etikett. Ist nur die Abteilung unbekannt, steht ein „?“ dabei.
 
+**Eine Skala für alle Größen (Version 0.4):**
+- **Der Fehler davor:** „FR 40“ und „IT 42“ wurden als 40 und 42 gelesen. Wer 38 trägt, bekam „zu groß“ für Teile, die passen. Zu
+  „EU 38“ oder „UK 12“ gab es bei gespeichertem M gar keine Antwort.
+- **Die Idee:** Jedes Etikett steht für einen Bereich an Brust oder Taille in cm ([`scale.js`](extension/scale.js)). Darauf lassen sich M, FR 40 und W29
+  vergleichen. Gleiche Schreibweisen werden weiter direkt verglichen, das ist genauer.
+- **Bereiche statt Zahlen:** Eine Größe Abstand ist die mittlere Breite beider Bereiche. Ungenaue Angaben führen so zu vorsichtigeren Aussagen.
+- **Geprüft an 14 Marken, jeweils ohne die geprüfte Marke in der Tabelle:** Die eigene Größe wurde bei Herren-Buchstaben zu 88 %, bei Damen-Buchstaben
+  zu 78 % und bei Damen-Zahlen nur zu 53 % als „passt“ erkannt, sonst meist eine Stufe daneben. So verschieden sind Marken.
+- **Mehrdeutiges bleibt offen:** Eine bloße „44“ auf einem Herrenhemd kann Kragen 44 (XL) oder Größe 44 (XS) sein. Dann sagt die Erweiterung nichts.
+- **Körpermaße:** Brust und Taille lassen sich eintragen oder als Datei von „Mein Twin“ laden. Sie zählen, wenn umgerechnet werden muss oder
+  kein passendes Teil gespeichert ist.
+
 **Noch offen:**
-1. Im Alltag prüfen. Bisher an zwei echten Artikeln (beides Jeans) und drei nachgebauten Seiten getestet.
+1. Im Alltag prüfen. Bisher an zwei echten Artikeln (beides Jeans) und nachgebauten Seiten getestet. „Als Testfall merken“ im Popup
+   sammelt echte Größenangaben ohne Titel, Beschreibung und Verkäufer.
 2. Die Faustregeln (4 cm flach pro Größe, 2 cm am Bund) an eigenen Käufen prüfen.
 3. Anprobe-Bild: Artikelfoto und mein Foto an den PC schicken. Braucht zuerst den echten FASHN-Lauf aus M9.
 

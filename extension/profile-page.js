@@ -1,10 +1,11 @@
 import { disableOverlay, enableOverlay, overlayActive } from "./overlay-setup.js";
-import { addPiece, describe, fillSelect, loadPieces, loadQuick, removePiece, saveQuick } from "./profile.js";
+import { addPiece, cleanBody, describe, fillSelect, loadBody, loadPieces, loadQuick, removePiece, saveBody, saveQuick } from "./profile.js";
 import { DEPARTMENTS, GROUP_MEASURES, GROUPS } from "./sizing.js";
 
 const $ = (selector) => document.querySelector(selector);
 const quick = $("#quick");
 const form = $("#piece");
+const bodyForm = $("#body");
 // Kids' sizes are body heights, which this comparison does not cover.
 const adults = { women: DEPARTMENTS.women, men: DEPARTMENTS.men };
 const letters = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "3XL", "4XL"];
@@ -37,6 +38,17 @@ async function showPieces() {
   }));
 }
 
+const BODY_LABELS = { chest: "Brust", waist: "Taille" };
+
+/** Only what was measured goes into the fields. An estimate is shown as such, so that nobody mistakes it for a fact. */
+async function showBody(note = "") {
+  const body = await loadBody();
+  for (const name of Object.keys(BODY_LABELS)) bodyForm[name].value = body?.[name]?.measured ? body[name].value : "";
+  const estimates = Object.entries(BODY_LABELS).filter(([name]) => body?.[name] && !body[name].measured)
+    .map(([name, label]) => `${label} etwa ${Math.round(body[name].value)} cm ± ${Math.round(body[name].error)} (geschätzt)`);
+  $("#body-status").textContent = [note, ...estimates].filter(Boolean).join(" ");
+}
+
 async function showOverlay(note = "") {
   const active = await overlayActive();
   $("#overlay").textContent = active ? "Ausschalten" : "Einschalten";
@@ -50,6 +62,31 @@ quick.addEventListener("submit", async (event) => {
   $("#quick-status").textContent = "Gespeichert.";
 });
 quick.addEventListener("input", () => { $("#quick-status").textContent = ""; });
+
+bodyForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const before = await loadBody();
+  const body = { department: before?.department };
+  for (const name of Object.keys(BODY_LABELS)) {
+    const value = Number(bodyForm[name].value);
+    if (value) body[name] = { value };
+    else if (before?.[name] && !before[name].measured) body[name] = before[name]; // keep the estimate of the twin
+  }
+  await saveBody(body);
+  await showBody("Gespeichert.");
+});
+bodyForm.addEventListener("input", () => { $("#body-status").textContent = ""; });
+$("#body-file").addEventListener("change", async ({ target }) => {
+  try {
+    const body = cleanBody(JSON.parse(await target.files[0].text()));
+    if (!body) throw new Error("no measurements");
+    await saveBody(body);
+    await showBody("Vom Twin übernommen.");
+  } catch {
+    $("#body-status").textContent = "In der Datei stehen keine Maße. Speichere sie auf der Seite „Mein Twin“ noch einmal.";
+  }
+  target.value = ""; // so the same file can be chosen again
+});
 
 $("#overlay").addEventListener("click", async () => {
   if ($("#overlay").dataset.active === "true") {
@@ -89,5 +126,6 @@ if (saved.department) {
   form.department.value = saved.department;
 }
 showMeasures();
+await showBody();
 await showPieces();
 await showOverlay();

@@ -22,6 +22,32 @@ export async function removePiece(id) {
   await savePieces((await loadPieces()).filter((piece) => piece.id !== id));
 }
 
+// What a tape around the body is typically off by, in cm.
+const TAPE_ERROR = 1.5;
+const GIRTHS = { chest: [70, 160], waist: [55, 160] };
+
+/** Body measurements as {department, chest: {value, error, measured}, waist: {...}}, or null. */
+export async function loadBody() {
+  const { body } = await chrome.storage.local.get({ body: null });
+  return body && { ...body, department: body.department || (await loadQuick()).department };
+}
+
+/** Keeps only what makes sense, because a file can contain anything. Returns null if nothing is left. */
+export function cleanBody({ department, ...girths } = {}) {
+  const body = {};
+  for (const [name, [low, high]] of Object.entries(GIRTHS)) {
+    const value = Number(girths[name]?.value);
+    if (!(value >= low && value <= high)) continue;
+    const measured = girths[name].measured !== false;
+    const error = Number(girths[name].error);
+    body[name] = { value: Math.round(value * 10) / 10, measured, error: !measured && error > 0 && error < 20 ? error : TAPE_ERROR };
+  }
+  if (!Object.keys(body).length) return null;
+  return { department: ["women", "men"].includes(department) ? department : "", ...body };
+}
+
+export const saveBody = (body) => chrome.storage.local.set({ body: body && cleanBody(body) });
+
 /** The short form "tops M, trousers W32 L34, shoes 43" as pieces without a brand. Replaces the last short form. */
 export function quickPieces({ department, top, bottom, shoe }) {
   const sizes = { tops: top, jackets: top, dresses: department === "women" ? top : "", bottoms: bottom, shoes: shoe };

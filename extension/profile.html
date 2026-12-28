@@ -30,6 +30,18 @@
   <p>Mit einem Foto oder einem Link zu einem Kleidungsstück.</p>
   <button type="button" id="finder">Suche öffnen</button>
 
+  <details id="body-section">
+    <summary>Genauer machen: deine Körpermaße</summary>
+    <p>Hilft, wenn eine Größe wie „FR 40“ nicht zu deinen Angaben passt. Miss einmal waagerecht rundherum, das Band soll anliegen und nicht einschneiden.</p>
+    <form id="body" autocomplete="off">
+      <label>Brust, stärkste Stelle (cm) <input name="chest" type="number" min="70" max="160" step="0.5"></label>
+      <label>Taille, schmalste Stelle (cm) <input name="waist" type="number" min="55" max="160" step="0.5"></label>
+      <button>Speichern</button>
+      <span id="body-status" role="status"></span>
+    </form>
+    <label>Oder die Datei vom Twin laden <input type="file" id="body-file" accept="application/json,.json"></label>
+  </details>
+
   <details id="pieces-section">
     <summary>Genauer machen: Kleidung, die dir gut passt</summary>
     <p>Marken fallen verschieden aus. Mit Marke oder Maßen wird der Vergleich genauer.</p>
@@ -51,7 +63,7 @@
 
   <details>
     <summary>Datenschutz und Grenzen</summary>
-    <p>Deine Größen und Fotos bleiben in diesem Browser. Es gibt kein Konto, keine Werbung und keine Auswertung.</p>
+    <p>Deine Größen, Körpermaße und Fotos bleiben in diesem Browser. Es gibt kein Konto, keine Werbung und keine Auswertung.</p>
     <p>Für die Suche mit Foto lädt ClosetLens einmal eine Bilderkennung (95 MB) von huggingface.co. Dein Foto wird dorthin nicht geschickt, es wird auf deinem Computer verglichen.</p>
     <p>ClosetLens gehört nicht zu Vinted. Größe und Fake-Wahrscheinlichkeit sind Schätzungen und können falsch sein.</p>
   </details>

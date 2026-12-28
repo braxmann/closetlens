@@ -103,6 +103,23 @@ The page "Mein Twin" shows a 3D body with your measurements. Height and weight a
 
 On the same page you can save a photo of yourself and try on a garment from the internet, alone or together with something from your wardrobe. This needs [FASHN VTON 1.5](https://github.com/fashn-AI/fashn-vton-1.5) and a graphics card on the server.
 
+<details>
+<summary>Setting up the try-on on Windows with an NVIDIA GPU</summary>
+
+FASHN gets its own environment inside the ignored `data/` folder (several GB). Run this in the project folder:
+
+```powershell
+git clone https://github.com/fashn-AI/fashn-vton-1.5 data/m9/fashn
+py -3.12 -m venv data/m9/venv
+data/m9/venv/Scripts/python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+data/m9/venv/Scripts/python -m pip install ./data/m9/fashn "onnxruntime-gpu==1.26.*"
+data/m9/venv/Scripts/python data/m9/fashn/scripts/download_weights.py --weights-dir data/m9/weights
+```
+
+Restart the app. The terminal then shows the time and the graphics memory of every try-on. The model card asks for about 8 GB of graphics memory.
+
+</details>
+
 The body needs a model file, which is built once from [BodyM](https://registry.opendata.aws/bodym/) (non-commercial use only, so it is not in the repo) and [Anny](https://github.com/naver/anny):
 
 ```bash
@@ -116,6 +133,8 @@ The body needs a model file, which is built once from [BodyM](https://registry.o
 
 **Does it fit me?** Enter your usual sizes once. If you turn the hints on, Vinted's search results show which items are your size, and every item page gets a small box with the verdict and the reasons. Without them, a click on the icon does the same. For better answers, add clothes that fit you: flat measurements in the description count most, then your pieces from the same brand, then the size on the label.
 
+Sizes that are written differently, such as "M", "FR 40", "UK 12" and "W29", are converted into the chest or waist they are made for. The tables average the size charts of 14 brands, 5 to 11 per table. Leaving one brand out and asking for its own sizes, the answer was "fits" for 88 % of men's letter sizes, 78 % of women's letter sizes and 53 % of women's number sizes. The rest was mostly one step off, because brands differ that much. Your own chest and waist help too: type them in or load the file from "Mein Twin".
+
 **Find the best offer.** Give it a photo or a link. It recognises the garment with the same model as the app (int8, running in the browser), searches in up to three rounds and learns better search words from the most similar pictures. Then it ranks the results by match, condition, price and the estimated probability that the item is a fake, or simply by price.
 
 Good to know:
@@ -123,7 +142,7 @@ Good to know:
 - The fake probability is a hand-tuned Bayes estimate from price, wording, photos and seller reviews. It has not been checked against real fakes and proves nothing.
 - Vinted's terms do not allow external software tools. One search opens up to eight pages one after the other in your own browser, but using it is your own risk. If Vinted asks whether you are human, the search stops and waits for you. The hints only read pages you open yourself.
 - The search has only been tested against a mock of Vinted so far, and only vinted.de is supported.
-- The size steps are rules of thumb too.
+- The size steps are rules of thumb too, and British and American shoe sizes are not converted.
 
 To install it, run `npm install` in the `extension` folder (needs Node), open `chrome://extensions`, turn on developer mode, choose "Load unpacked" and pick the folder. The first photo search downloads the model once (95 MB). Tests run with `npm test`.
 

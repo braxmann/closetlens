@@ -1,3 +1,4 @@
+from threading import Lock
 from typing import Protocol
 
 import numpy as np
@@ -36,20 +37,33 @@ class OpenClipEmbedder:
         self.model = self.model.to(self.device).eval()
         self.tokenizer = open_clip.get_tokenizer(model)
         self.name = model
+        # The worker moves the model while a web request may be searching with it.
+        self.lock = Lock()
+
+    def leave_card(self) -> None:
+        with self.lock:
+            self.model.to("cpu")
+            self.device = "cpu"
+
+    def return_to_card(self) -> None:
+        from wardrobe.models.graphics_card import move_to_card
+
+        with self.lock:
+            self.device = move_to_card(self.model)
 
     def embed_images(self, images: list[Image.Image]) -> np.ndarray:
         import torch
 
-        batch = torch.stack([self.preprocess_val(image) for image in images]).to(self.device)
-        with torch.no_grad():
-            features = self.model.encode_image(batch, normalize=True)
+        batch = torch.stack([self.preprocess_val(image) for image in images])
+        with self.lock, torch.no_grad():
+            features = self.model.encode_image(batch.to(self.device), normalize=True)
         # numpy can only read tensors in CPU memory.
         return features.cpu().numpy()
 
     def embed_texts(self, texts: list[str]) -> np.ndarray:
         import torch
 
-        tokens = self.tokenizer(texts).to(self.device)
-        with torch.no_grad():
-            features = self.model.encode_text(tokens, normalize=True)
+        tokens = self.tokenizer(texts)
+        with self.lock, torch.no_grad():
+            features = self.model.encode_text(tokens.to(self.device), normalize=True)
         return features.cpu().numpy()

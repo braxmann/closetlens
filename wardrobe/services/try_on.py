@@ -4,6 +4,7 @@ import logging
 import os
 import shutil
 import subprocess
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Event
@@ -132,7 +133,8 @@ def queue_try_on(session, storage, garments, portrait, shop: ShopPhoto | None = 
     return job
 
 
-def process_next_try_on(session, storage, stop: Event):
+def process_next_try_on(session, storage, stop: Event, free_card=nullcontext):
+    """free_card makes room on the graphics card for as long as the renderer runs."""
     job_id = session.exec(select(TryOnJob.id).where(TryOnJob.status == GarmentStatus.PENDING)
                           .order_by(TryOnJob.created_at).limit(1)).first()
     if job_id is None:
@@ -143,7 +145,8 @@ def process_next_try_on(session, storage, stop: Event):
     if claim.rowcount:
         folder = storage.base_dir / "try_on" / job_id
         try:
-            status = render(folder, stop)
+            with free_card():
+                status = render(folder, stop)
         except OSError:
             logger.exception("Try-on job %s failed", job_id)
             status = GarmentStatus.FAILED

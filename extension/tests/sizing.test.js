@@ -8,10 +8,11 @@ const item = (size, extra = {}) => ({ group: "tops", department: "men", brand: "
 const verdict = (...args) => assess(...args).verdict;
 
 test("size labels are split into their parts", () => {
-  assert.deepEqual(parseSize("M / 38 / 10", "tops"), { inches: null, legs: null, number: 38, letter: 0 });
-  assert.deepEqual(parseSize("W32 L34", "bottoms"), { inches: 32, legs: 34, number: null, letter: null });
-  assert.deepEqual(parseSize("W 32", "bottoms"), { inches: 32, legs: null, number: null, letter: null });
-  assert.equal(parseSize("36/38", "tops").number, 37);
+  const parts = { inches: null, legs: null, letter: null, numbers: null, country: "" };
+  assert.deepEqual(parseSize("M / 38 / 10", "tops"), { ...parts, numbers: [38, 38], letter: 0 });
+  assert.deepEqual(parseSize("W32 L34", "bottoms"), { ...parts, inches: 32, legs: 34 });
+  assert.deepEqual(parseSize("W 32", "bottoms"), { ...parts, inches: 32 });
+  assert.deepEqual(parseSize("36/38", "tops").numbers, [36, 38]);
   assert.equal(parseSize("42,5", "shoes").shoe, 42.5);
   assert.equal(parseSize("Einheitsgröße", "tops").letter, null);
 });
@@ -35,7 +36,7 @@ test("W and L from the title complete a letter size", () => {
   assert.equal(complete("Jeans 501 vom 12/24"), "S");
   assert.equal(complete("Jeans W30", "", { size: "W32" }), "W32");
   assert.equal(complete("Hemd W30", "", { group: "tops" }), "S");
-  assert.deepEqual(parseSize("S W30 L36", "bottoms"), { inches: 30, legs: 36, number: null, letter: -1 });
+  assert.deepEqual(parseSize("S W30 L36", "bottoms"), { inches: 30, legs: 36, letter: -1, numbers: null, country: "" });
 });
 
 test("group and department come from the breadcrumb, then the title", () => {
@@ -153,4 +154,84 @@ test("an unknown department is said", () => {
   assert.match(result.reasons.join(" "), /nur, wenn es ein Herrenteil/);
   assert.equal(assess(item("M"), [piece("M")]).assumed, "");
   assert.equal(verdict(item("43", { group: "shoes", department: "women" }), [piece("43", { group: "shoes" })]), "fits");
+});
+
+test("a country belongs to its number", () => {
+  const read = (text) => { const { country, numbers } = parseSize(text, "tops"); return [country, numbers]; };
+  assert.deepEqual(read("FR 40"), ["FR", [40, 40]]);
+  assert.deepEqual(read("40 (FR)"), ["FR", [40, 40]]);
+  assert.deepEqual(read("M / UK 12-14"), ["UK", [12, 14]]);
+  assert.deepEqual(read("UK 12 / 38"), ["UK", [12, 12]]);
+  assert.deepEqual(read("38 IT 44"), ["IT", [44, 44]]);
+  assert.deepEqual(read("us 8"), ["US", [8, 8]]);
+  assert.deepEqual(read("EU 104"), ["", null]);
+  assert.deepEqual(read("M / 38 / 10"), ["", [38, 38]]);
+  assert.deepEqual(parseSize("W32 | FR 42", "bottoms"), { inches: 32, legs: null, letter: null, numbers: [42, 42], country: "FR" });
+});
+
+const women = (size, extra = {}) => ({ group: "bottoms", department: "women", brand: "", size, measures: {}, ...extra });
+
+test("the same number means different sizes in different countries", () => {
+  const mine = [women("38")];
+  assert.deepEqual(["FR 38", "FR 40", "IT 42", "IT 44", "UK 10", "UK 12", "US 6", "US 8"].map((size) => verdict(women(size), mine)),
+    Array(8).fill("fits"));
+  assert.deepEqual(["FR 34", "FR 44", "IT 38", "IT 48", "UK 6", "UK 16", "US 2", "US 12"].map((size) => verdict(women(size), mine)),
+    ["tooSmall", "tooLarge", "tooSmall", "tooLarge", "tooSmall", "tooLarge", "tooSmall", "tooLarge"]);
+  // The same country needs no conversion.
+  assert.equal(assess(women("FR 42"), [women("FR 40")]).basis, "label");
+  assert.equal(verdict(women("FR 42"), [women("FR 40")]), "large");
+  assert.equal(assess(women("DE 38"), mine).basis, "label");
+});
+
+test("letters, numbers and inches can be compared", () => {
+  const tops = (size) => women(size, { group: "tops" });
+  assert.deepEqual(["34", "38", "EU 40", "UK 12", "46"].map((size) => verdict(tops(size), [tops("M")])),
+    ["tooSmall", "fits", "fits", "fits", "tooLarge"]);
+  assert.deepEqual(["EU 44", "50", "IT 50", "FR 50", "UK 40", "US 48"].map((size) => verdict(item(size), [piece("M")])),
+    ["small", "fits", "fits", "fits", "fits", "tooLarge"]);
+  const trousers = (size) => item(size, { group: "bottoms" });
+  assert.deepEqual(["44", "48", "FR 42", "US 32", "32/34", "54"].map((size) => verdict(trousers(size), [trousers("W32 L34")])),
+    ["tooSmall", "fits", "fits", "fits", "fits", "tooLarge"]);
+  const result = assess(tops("FR 40"), [tops("M")]);
+  assert.equal(result.basis, "converted");
+  assert.match(result.reasons[0], /„FR 40“ ist für etwa \d+ bis \d+ cm Brust gedacht\. M, das dir passt, für \d+ bis \d+ cm\./);
+});
+
+test("a small number on a men's shirt is the collar", () => {
+  assert.equal(verdict(item("39/40"), [piece("M")]), "fits");
+  assert.equal(verdict(item("41/42"), [piece("L")]), "fits");
+  assert.equal(verdict(item("37"), [piece("L")]), "tooSmall");
+  assert.equal(verdict(item("50"), [piece("40")]), "fits");
+});
+
+test("numbers that could mean several things give no answer", () => {
+  assert.equal(verdict(item("44"), [piece("M")]), "unknown");
+  assert.equal(verdict(item("46"), [piece("M")]), "unknown");
+  assert.equal(verdict(item("40", { group: "jackets" }), [piece("M", { group: "jackets" })]), "unknown");
+  assert.equal(verdict(item("42", { group: "bottoms" }), [piece("W32", { group: "bottoms" })]), "unknown");
+  assert.equal(verdict(women("12"), [women("38")]), "unknown");
+  assert.equal(verdict(women("26", { group: "tops" }), [women("38", { group: "tops" })]), "unknown");
+});
+
+const body = { department: "men", chest: { value: 98, error: 1.5, measured: true }, waist: { value: 84, error: 3.4, measured: false } };
+
+test("the body helps where no piece can", () => {
+  const measured = assess(item("M"), [], body);
+  assert.equal(measured.verdict, "fits");
+  assert.equal(measured.basis, "body");
+  assert.match(measured.reasons.join(" "), /Du hast 98 cm\./);
+  assert.match(assess(item("W32", { group: "bottoms" }), [], body).reasons.join(" "), /Du hast geschätzt 84 cm\./);
+  assert.equal(verdict(item("XXL"), [], body), "tooLarge");
+  assert.equal(verdict(item("W28", { group: "bottoms" }), [], body), "tooSmall");
+  // The other department has other sizes, but cm are cm.
+  assert.equal(assess(women("L", { group: "tops" }), [piece("M")], body).basis, "body");
+  assert.equal(assess(item("M", { department: "" }), [], body).assumed, "men");
+  assert.equal(verdict(item("M", { department: "kids" }), [], body), "unknown");
+  assert.equal(verdict(item("43", { group: "shoes" }), [], body), "unknown");
+});
+
+test("clothes that fit come before the body, unless they need a conversion", () => {
+  assert.equal(assess(item("M"), [piece("M")], body).basis, "label");
+  assert.equal(assess(item("M", { measures: { width: 52 } }), [piece("M", { measures: { width: 52 } })], body).basis, "measures");
+  assert.equal(assess(item("EU 50"), [piece("M")], body).basis, "body"); // 98 cm by tape is more precise than "M"
 });
