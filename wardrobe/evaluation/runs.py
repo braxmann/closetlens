@@ -36,7 +36,7 @@ def record_answers(
             start = time.perf_counter()  # the recognition only, without loading or cutting out
             try:
                 record["prediction"] = recognizer.recognize_attributes(image).model_dump()
-            except Exception as error:  # a broken answer is a result too, not a reason to stop the run
+            except Exception as error:  # noqa: BLE001 - a broken answer is a result too, not a reason to stop the run
                 record["error"] = f"{type(error).__name__}: {error}"
             record["seconds"] = round(time.perf_counter() - start, 3)
             file.write(json.dumps(record) + "\n")

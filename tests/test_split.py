@@ -52,7 +52,7 @@ def test_small_category_keeps_groups_for_training():
         make_products(200, ["Black"], "Tshirts"),
         make_products(20, ["Black"], "Skirts", start_id=1000),
     ])
-    split, test_set = build_test_set(products, n_per_class=100, max_test_fraction=0.5)
+    _, test_set = build_test_set(products, n_per_class=100, max_test_fraction=0.5)
     counts = test_set[test_set["attribute"] == "category"]["label"].value_counts()
     assert counts["t-shirt"] == 100
     assert counts["skirt"] == 10

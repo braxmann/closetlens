@@ -37,7 +37,8 @@ GarmentIds = Annotated[list[int], BeforeValidator(lambda values: [value for valu
 
 @router.post("/try-on")
 def start_try_on(
-    ids: GarmentIds = [], portrait: UploadFile | None = None,
+    ids: GarmentIds = [],  # noqa: B006 - FastAPI copies it for every request
+    portrait: UploadFile | None = None,
     shop_photo: UploadFile | None = None, region: Annotated[try_on.Region, Form()] = "tops",
     photo_type: Annotated[try_on.PhotoType, Form()] = "model",
     session: Session = Depends(get_session), storage: FileStorage = Depends(get_storage),

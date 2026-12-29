@@ -38,6 +38,8 @@ Every model sits behind a small Python interface (`typing.Protocol`), so I can s
 | `scripts/` | command line programs by topic: `dataset`, `recognition`, `app`, `body3d` |
 | `extension/` | the Chrome extension for Vinted |
 
+A guided tour through the code is in [docs/so-funktioniert-der-code.md](docs/so-funktioniert-der-code.md) (German).
+
 </details>
 
 ## Which model recognises clothes best?
@@ -116,7 +118,7 @@ data/m9/venv/Scripts/python -m pip install ./data/m9/fashn "onnxruntime-gpu==1.2
 data/m9/venv/Scripts/python data/m9/fashn/scripts/download_weights.py --weights-dir data/m9/weights
 ```
 
-Restart the app. The terminal then shows the time and the graphics memory of every try-on. The model card asks for about 8 GB of graphics memory.
+Restart the app. The terminal then shows the time and the graphics memory of every try-on. On an RTX 2070 with 8 GB one garment takes about a minute.
 
 </details>
 
@@ -148,7 +150,7 @@ To install it, run `npm install` in the `extension` folder (needs Node), open `c
 
 ## What's next
 
-I want to try clothes on my 3D body. So far I have simulated a T-shirt on two reference bodies, but not yet on my twin and not with my own clothes. Trying clothes on a photo is built into the app. A first real run with a demo photo worked (32 minutes without a graphics card), a run with my own photo is still missing. What works and what doesn't is listed in [docs/meilenstein-reviews.md](docs/meilenstein-reviews.md) (German).
+I want to try clothes on my 3D body. So far I have simulated a T-shirt on two reference bodies, but not yet on my twin and not with my own clothes. Trying clothes on a photo is built into the app. With the demo photos it takes about a minute on my RTX 2070, a run with my own photo is still missing. What works and what doesn't is listed in [docs/meilenstein-reviews.md](docs/meilenstein-reviews.md) (German).
 
 This is a learning project, and I build it together with Claude Code. My notes, including the wrong turns, are in [LERNPFAD.md](LERNPFAD.md) (German).
 

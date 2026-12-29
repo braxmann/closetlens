@@ -95,12 +95,12 @@ def label_noise(audit: pd.DataFrame) -> pd.DataFrame:
 
     Mapping errors are left out: they were fixed in label_mapping.py after the audit.
     """
+    flags = audit["wrong"].fillna("").str.split()
     rows = []
     for attribute in ["category", "main_color", "formality"]:
         labeled = audit[attribute].notna().sum()
-        flags = audit["wrong"].fillna("").str.split()
-        wrong = flags.map(lambda entries: attribute in entries).sum()
-        ambiguous = flags.map(lambda entries: f"{attribute}:ambiguous" in entries).sum()
+        wrong = sum(attribute in entries for entries in flags)
+        ambiguous = sum(f"{attribute}:ambiguous" in entries for entries in flags)
         rows.append({"attribute": attribute, "audited": labeled, "wrong": wrong / labeled, "ambiguous": ambiguous / labeled})
     return pd.DataFrame(rows).set_index("attribute")
 

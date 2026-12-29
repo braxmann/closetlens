@@ -333,7 +333,10 @@ Ollama entladen, bevor sie die Anprobe startet. Für Fotos von mir ist auch eine
 **Teilweise umgesetzt (18. Dez 2026).** Formulare, Statusseite und lokaler Worker sind vorhanden.
 **Erstes echtes Bild (27. Dez 2026)** mit den Demo-Bildern von FASHN, gerechnet auf einer CPU ohne Grafikkarte: 12 Schritte, 32 Minuten,
 7,3 GB Arbeitsspeicher, 576 × 864 Pixel. Schnitt, Aufdruck, Haltung und Tattoo stimmen, der Gürtel der Person ist verschwunden. Für die Abnahme fehlt
-der Lauf mit meinem Foto auf dem PC (dort 20 Schritte, Zeit und VRAM messen).
+der Lauf mit meinem Foto.
+**Auf dem PC gemessen (27. Dez 2026)**, wieder mit den Demo-Bildern: 20 Schritte in 38 s, mit Laden 57 s, höchstens 7,2 von 8 GB belegt.
+Zwei Dinge waren dafür nötig: `float16` statt `bfloat16`, das die RTX 2070 nur emuliert (2 s statt über einer Minute pro Schritt), und die
+App-Modelle verlassen während der Anprobe die Karte.
 
 ### M9b – Browser-Erweiterung für Vinted
 **Neu:** Aufbau einer Chrome-Erweiterung (Manifest V3, Rechte, Code in fremden Seiten), Text mit Regeln auswerten.

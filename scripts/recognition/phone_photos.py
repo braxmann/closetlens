@@ -11,8 +11,9 @@ Put one JPEG or PNG per garment into data/phone/photos/, then run from the proje
 Everything stays in data/, which is not in git. An interrupted run continues where it stopped.
 """
 import argparse
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable, get_args
+from typing import get_args
 
 import pandas as pd
 from PIL import Image

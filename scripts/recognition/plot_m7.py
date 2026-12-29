@@ -8,6 +8,9 @@ Writes docs/m7_curve.png (committed, used in the README).
 """
 from pathlib import Path
 
+import matplotlib
+
+matplotlib.use("Agg")  # only writes a file, so it needs no window
 import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.ticker import FixedLocator, NullLocator

@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from enum import Enum
 from pathlib import Path
 
@@ -18,7 +18,7 @@ class GarmentStatus(str, Enum):
 class Garment(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     photo_path: str
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     status: GarmentStatus = Field(default=GarmentStatus.PENDING, index=True)
 
     # Empty until the worker has processed the photo.
@@ -43,7 +43,7 @@ class Garment(SQLModel, table=True):
 class TryOnJob(SQLModel, table=True):
     id: str = Field(primary_key=True)
     status: GarmentStatus = Field(default=GarmentStatus.PENDING, index=True)
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 class Wear(SQLModel, table=True):

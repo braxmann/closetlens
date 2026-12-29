@@ -235,12 +235,11 @@ def main() -> None:
             quantized["onnx_fp32"] = fp32_onnx
         except Exception as error:  # noqa: BLE001 - keep the PyTorch results
             print(f"{model_name}: ONNX export failed ({error})")
-        for name, quantize in [] if not quantized else [
-            ("onnx_int8_dynamic", lambda out: quantize_int8(fp32_onnx, out)),
-            ("onnx_int8_static", lambda out: quantize_int8_static(fp32_onnx, out, calibration)),
+        for name, quantize, extra in [] if not quantized else [
+            ("onnx_int8_dynamic", quantize_int8, ()), ("onnx_int8_static", quantize_int8_static, (calibration,)),
         ]:
             try:
-                quantize(folder / f"{name}.onnx")
+                quantize(fp32_onnx, folder / f"{name}.onnx", *extra)
                 quantized[name] = folder / f"{name}.onnx"
             except Exception as error:  # noqa: BLE001 - report and go on with the other variants
                 print(f"{model_name} {name}: quantization failed ({error})")
