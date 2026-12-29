@@ -24,10 +24,10 @@ class ZeroShotAttributeRecognizer:
         # Attribute -> (values, text embeddings with one row per value)
         self.classes: dict[str, tuple[list[str], np.ndarray]] = {}
         for attribute, (values, template) in TEMPLATES.items():
-            values_n = [x for x in values if x !="other"]
-            texts = [template.format(value) for value in values_n]
-            self.classes[attribute] = (values_n, self.embedder.embed_texts(texts))
-
+            # "other" describes nothing one could see in a picture.
+            names = [value for value in values if value != "other"]
+            texts = [template.format(name) for name in names]
+            self.classes[attribute] = (names, self.embedder.embed_texts(texts))
 
     def recognize_attributes(self, image: Image.Image) -> GarmentAttributes:
         image_vector = self.embedder.embed_images([image])[0]
@@ -43,7 +43,6 @@ class ZeroShotAttributeRecognizer:
         for attribute, (values, text_embeddings) in self.classes.items():
             # Similarity to every value of this attribute, pick the most similar one.
             similarities = text_embeddings @ image_vector
-            best_fit = np.argmax(similarities)
-            answers[attribute] = values[best_fit]
+            answers[attribute] = values[np.argmax(similarities)]
         answers["brand"] = None
         return answers

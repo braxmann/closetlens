@@ -123,7 +123,7 @@ def test_browser_calculates_the_same_as_python(tube_model, people, tmp_path):
         const wanted = body.average.map((value, i) => value + [4, 3, -5, 1.8, 0.95][i]);
         console.log(JSON.stringify({ measures: Object.values(measures), wanted, got: measureBody(body, shapeBody(body, wanted)) }));
     """)
-    result = subprocess.run(["node", str(tmp_path / "run.mjs")], capture_output=True, text=True, timeout=60)
+    result = subprocess.run(["node", str(tmp_path / "run.mjs")], capture_output=True, text=True, timeout=60, check=False)
     assert result.returncode == 0, result.stderr
     browser = json.loads(result.stdout)
     mean, error = statistics.predict(weights, covariance, 168, 64, {1: 80.0, 2: 77.0})

@@ -10,6 +10,7 @@ import argparse
 import base64
 import json
 import urllib.request
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -76,7 +77,7 @@ def random_bodies(sex: float) -> tuple[np.ndarray, np.ndarray, dict[str, np.ndar
 def distance_to_chain(points, *corners) -> np.ndarray:
     """Distance of each point to a line through the corners, for example shoulder, elbow, wrist."""
     distances = []
-    for start, end in zip(corners, corners[1:]):
+    for start, end in pairwise(corners):
         along = np.clip((points - start) @ (end - start) / np.sum((end - start) ** 2), 0, 1)
         distances.append(np.linalg.norm(points - start - along[:, None] * (end - start), axis=1))
     return np.min(distances, axis=0)

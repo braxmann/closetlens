@@ -1,0 +1,11 @@
+line-length = 140
+target-version = "py312"
+
+[lint]
+ignore = [
+    "I001",  # long imports are packed into few lines here, ruff would write one name per line
+    "C408",  # dict(a=1) reads well for keyword arguments
+]
+
+[lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends"]
