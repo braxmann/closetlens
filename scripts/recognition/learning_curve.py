@@ -4,6 +4,9 @@ Answers: how many labeled photos per class does a probe need to beat zero-shot?
 Run from the project root: .venv/bin/python -m scripts.recognition.learning_curve
 Writes data/evaluation/learning_curve.png.
 """
+import matplotlib
+
+matplotlib.use("Agg")  # only writes a file, so it needs no window
 import matplotlib.pyplot as plt
 import pandas as pd
 
